@@ -17,7 +17,10 @@
     "prepare": "simple-git-hooks",
     "test": "pnpm -r test",
     "test:integration": "pnpm -r test:integration",
-    "test:coverage": "pnpm -r test:coverage"
+    "test:coverage": "pnpm -r test:coverage",
+    "services:up": "docker compose up -d --wait",
+    "services:down": "docker compose down",
+    "services:logs": "docker compose logs -f"
   },
   "simple-git-hooks": {
     "pre-commit": "pnpm exec lint-staged"

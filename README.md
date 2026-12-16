@@ -11,6 +11,19 @@ A nightly Bangla quiz played inside WhatsApp, where the stars you earn help fund
 - [How we work](CONTRIBUTING.md): branches, commits, pull requests, releases
 - [German A1 app plan](docs/german-a1-app-plan.md) and the [comparison report](docs/comparison-report.md): the sister idea
 
+## Getting started
+
+You need Node 24 (see `.nvmrc`), pnpm 11 and Docker.
+
+```bash
+pnpm install          # also installs the pre-commit hook
+cp .env.example .env  # local settings; never commit .env
+pnpm services:up      # Postgres 17 on 127.0.0.1:5433, Redis 8 on 127.0.0.1:6380
+pnpm dev              # run the API with reload
+```
+
+`pnpm services:down` stops the services and keeps their data. To wipe it, run `docker compose down -v`. Ports can be changed in `.env`.
+
 ## Status
 
-Phase P0 (repo foundation) is in progress. Done: scaffold (P0.1), lint and format (P0.2), tests (P0.3), CI (P0.4).
+Phase P0 (repo foundation) is in progress. Done: scaffold (P0.1), lint and format (P0.2), tests (P0.3), CI (P0.4), local services (P0.5).
