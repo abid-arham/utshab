@@ -26,4 +26,6 @@ pnpm dev              # run the API with reload
 
 ## Status
 
-Phase P0 (repo foundation) is in progress. Done: scaffold (P0.1), lint and format (P0.2), tests (P0.3), CI (P0.4), local services (P0.5), config (P0.6), HTTP server (P0.7), stack ADR (P0.9). Left: database migrations (P0.8).
+Phase P0 (repo foundation) is complete and tagged `v0.0.0`: scaffold (P0.1), lint and format (P0.2), tests (P0.3), CI (P0.4), local services (P0.5), config (P0.6), HTTP server (P0.7), database migrations (P0.8) and the stack ADR (P0.9).
+
+Next is P1, the week-1 technical test: spikes that answer the open questions about Flows, message billing, Bangla rendering, the bKash checkout and latency. Their findings land in `docs/spikes/`, not their code.
