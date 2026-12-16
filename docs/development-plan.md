@@ -9,8 +9,10 @@
 - **Done when:** the acceptance test for the pull request. Every PR must also pass CI: lint, typecheck, tests and build.
 - **Phase release:** when a phase is finished, `main` is tagged (`v0.<phase>.0`) and a short release note is written.
 
-## Stack (from the product plan §4.2)
-- **Language and server:** Node.js 24 and TypeScript (strict), on Fastify.
+## Stack: PERN, with TypeScript (decided 16 Dec 2026, [ADR-001](adr/0001-stack.md))
+- **Language and server:** Node.js 24 and TypeScript (strict), on **Express 5**.
+- **Admin panel:** **React** with Vite and TypeScript, in `apps/admin`. It's for staff only: players use WhatsApp Flows, not a web app.
+- **Repo layout:** a pnpm workspace, with `apps/api` (Express) and `apps/admin` (React, added in P8).
 - **Data:** PostgreSQL through Drizzle ORM and its migrations, and Redis for leaderboards and rate limits.
 - **Tooling:**
   - Vitest for tests, and Testcontainers to run Postgres and Redis in integration tests;
@@ -45,13 +47,13 @@ Phases P3–P8 overlap in the roadmap. On your own, work through them in the ord
 ## P0: repo foundation
 | ID | Branch | Task | Depends on | Done when |
 |---|---|---|---|---|
-| P0.1 | `chore/p0-scaffold` | pnpm + TypeScript strict, `src/` layout (modules: `whatsapp`, `flows`, `game`, `stars`, `billing`, `donations`, `leaderboard`, `admin`), npm scripts | — | `pnpm build` and `pnpm start` print a version |
+| P0.1 | `chore/p0-scaffold` | pnpm workspace + TypeScript strict, `apps/api/src/` layout (modules: `whatsapp`, `flows`, `game`, `stars`, `billing`, `donations`, `leaderboard`, `admin`), npm scripts | — | `pnpm build` and `pnpm start` print a version |
 | P0.2 | `chore/p0-lint-format` | ESLint and Prettier, `.editorconfig`, lint-staged pre-commit hook | P0.1 | `pnpm lint` passes; a badly formatted file fails the hook |
 | P0.3 | `chore/p0-test-setup` | Vitest with coverage, a sample unit test, a Testcontainers helper | P0.1 | `pnpm test` runs; coverage report generated |
 | P0.4 | `chore/p0-ci` | GitHub Actions: install → lint → typecheck → test → build, on PRs and `main` | P0.2, P0.3 | Green check required to merge |
 | P0.5 | `chore/p0-docker-compose` | Postgres 17 + Redis in `docker-compose.yml`, `.env.example` | P0.1 | `docker compose up` starts both, with healthchecks passing |
 | P0.6 | `feat/p0-config` | Env loader with schema validation (zod); the app refuses to start on a missing secret | P0.1 | Unit tests for valid and invalid env |
-| P0.7 | `feat/p0-http-server` | Fastify server, `/health` and `/ready` (checks DB and Redis), structured logging (pino) with request IDs | P0.5, P0.6 | Integration test hits both endpoints |
+| P0.7 | `feat/p0-http-server` | Express 5 server (helmet, JSON body limit, raw-body capture for webhook signatures, central error handler), `/health` and `/ready` (checks DB and Redis), structured logging (pino) with request IDs | P0.5, P0.6 | Integration test hits both endpoints |
 | P0.8 | `feat/p0-db-migrations` | Drizzle setup, migration runner, an empty first migration | P0.5 | `pnpm db:migrate` is repeatable on an empty and on a migrated DB |
 | P0.9 | `docs/p0-adr-stack` | ADR-001 records the stack choice; ADR template | — | `docs/adr/0001-stack.md` merged |
 
@@ -136,7 +138,8 @@ Spike branches hold throwaway code. They merge only their findings, as `docs/spi
 ## P8: admin, content and analytics
 | ID | Branch | Task | Depends on | Done when |
 |---|---|---|---|---|
-| P8.1 | `feat/p8-admin-auth` | Admin login (email + TOTP), roles: admin, editor | P0.7 | Auth tests |
+| P8.0 | `chore/p8-admin-scaffold` | `apps/admin`: React + Vite + TypeScript, router, API client, CI job | P0.4 | `pnpm --filter admin build` passes in CI |
+| P8.1 | `feat/p8-admin-auth` | Admin login (email + TOTP), roles: admin, editor | P0.7, P8.0 | Auth tests |
 | P8.2 | `feat/p8-sheets-import` | Import questions from Google Sheets; validate fields and the source link; check for duplicates | P2.2 | Bad rows reported, good rows imported |
 | P8.3 | `feat/p8-question-review` | Review queue: draft → reviewed → scheduled; religious questions need a scholar's approval | P8.1, P8.2 | State tests |
 | P8.4 | `feat/p8-show-scheduler-ui` | Pick 10 questions per night, with a warning when the 4-week buffer runs low | P8.3, P2.7 | Manual QA + tests |
