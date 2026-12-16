@@ -1,5 +1,7 @@
 # Utshab (উৎসব)
 
+[![CI](https://github.com/abid-arham/utshab/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/abid-arham/utshab/actions/workflows/ci.yml)
+
 A nightly Bangla quiz played inside WhatsApp, where the stars you earn help fund shared meals for real causes. It costs ৳150 a month (দিনে মাত্র ৫ টাকা) through a bKash subscription.
 
 ## Documents
@@ -11,4 +13,4 @@ A nightly Bangla quiz played inside WhatsApp, where the stars you earn help fund
 
 ## Status
 
-Phase P0 (repo foundation) hasn't started. The code scaffold arrives on `chore/p0-scaffold`.
+Phase P0 (repo foundation) is in progress. Done: scaffold (P0.1), lint and format (P0.2), tests (P0.3), CI (P0.4).
