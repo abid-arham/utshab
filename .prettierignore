@@ -1,0 +1,5 @@
+dist/
+coverage/
+pnpm-lock.yaml
+# Plan documents are hand-formatted prose with wide tables.
+docs/
