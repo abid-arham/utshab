@@ -4,6 +4,7 @@ import { ConfigError, loadConfig } from './config.js';
 const valid = {
   DATABASE_URL: 'postgres://u:secret-db-pass@127.0.0.1:5433/utshab',
   REDIS_URL: 'redis://127.0.0.1:6380',
+  WHATSAPP_VERIFY_TOKEN: 'test-verify-token',
 };
 
 function problemsFor(env: NodeJS.ProcessEnv): readonly string[] {
@@ -24,6 +25,7 @@ describe('loadConfig', () => {
       logLevel: 'info',
       databaseUrl: valid.DATABASE_URL,
       redisUrl: valid.REDIS_URL,
+      whatsappVerifyToken: valid.WHATSAPP_VERIFY_TOKEN,
     });
   });
 
@@ -54,7 +56,11 @@ describe('loadConfig', () => {
   });
 
   it('reports every missing required variable at once', () => {
-    expect(problemsFor({})).toEqual(['DATABASE_URL is required', 'REDIS_URL is required']);
+    expect(problemsFor({})).toEqual([
+      'DATABASE_URL is required',
+      'REDIS_URL is required',
+      'WHATSAPP_VERIFY_TOKEN is required',
+    ]);
   });
 
   it('treats empty strings as missing, and as defaults for optional values', () => {
