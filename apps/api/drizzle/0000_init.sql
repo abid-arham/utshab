@@ -1,0 +1,5 @@
+-- P0.8: the first migration is intentionally empty.
+--
+-- Running it proves the migration pipeline end to end — drizzle creates its
+-- bookkeeping table and records this entry — without committing the schema to
+-- anything yet. The real tables arrive in P2, each as its own migration.
