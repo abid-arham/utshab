@@ -1,8 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readPackageInfo } from './version.js';
 
-const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as {
-  name: string;
-  version: string;
-};
-
-console.log(`utshab ${pkg.name} v${pkg.version}`);
+const { name, version } = readPackageInfo();
+console.log(`utshab ${name} v${version}`);

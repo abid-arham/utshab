@@ -1,5 +1,8 @@
 packages:
   - apps/*
 allowBuilds:
+  cpu-features: false
   esbuild: true
+  protobufjs: false
   simple-git-hooks: false
+  ssh2: false

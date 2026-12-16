@@ -14,7 +14,10 @@
     "lint:fix": "eslint . --fix",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "prepare": "simple-git-hooks"
+    "prepare": "simple-git-hooks",
+    "test": "pnpm -r test",
+    "test:integration": "pnpm -r test:integration",
+    "test:coverage": "pnpm -r test:coverage"
   },
   "simple-git-hooks": {
     "pre-commit": "pnpm exec lint-staged"
