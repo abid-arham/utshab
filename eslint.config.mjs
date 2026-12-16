@@ -13,7 +13,7 @@ export default defineConfig(
     languageOptions: {
       globals: globals.node,
       parserOptions: {
-        projectService: true,
+        projectService: { allowDefaultProject: ['apps/*/vitest.config.ts'] },
         tsconfigRootDir: import.meta.dirname,
       },
     },

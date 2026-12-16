@@ -24,7 +24,10 @@ git switch -c feat/p3-webhook-signature
 
 ## Checks
 
-- **Before you push:** `pnpm lint`, `pnpm format:check`, `pnpm typecheck` and `pnpm build`. CI runs the same checks.
+- **Before you push:** `pnpm lint`, `pnpm format:check`, `pnpm typecheck`, `pnpm test` and `pnpm build`. CI runs the same checks.
+- **Tests:**
+  - **Unit tests** sit next to the code as `*.test.ts`. Run them with `pnpm test`, or `pnpm test:coverage` for the report in `apps/api/coverage/`.
+  - **Integration tests** are `*.int.test.ts`. They start real Postgres and Redis containers through the helpers in `apps/api/src/test/containers.ts`, so Docker must be running. Run them with `pnpm test:integration`.
 - **Pre-commit hook:** `pnpm install` sets it up. It runs ESLint and Prettier on staged files, and the commit fails if either complains.
 - **Fixing problems:** `pnpm lint:fix` and `pnpm format` fix most of them.
 - **TypeScript** is pinned to `~6.0`, because typescript-eslint supports TypeScript below 6.1 only. Upgrade once it supports 7.
