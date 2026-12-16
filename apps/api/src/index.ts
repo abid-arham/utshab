@@ -2,6 +2,7 @@ import { createServer } from 'node:http';
 import { ConfigError, loadConfig, type Config } from './config.js';
 import { createPool, pingPostgres } from './db.js';
 import { createApp } from './http/app.js';
+import { registerWhatsappWebhook } from './modules/whatsapp/webhook.js';
 import { createLogger } from './logger.js';
 import { createRedis, pingRedis } from './redis.js';
 import { readPackageInfo } from './version.js';
@@ -38,6 +39,9 @@ const app = createApp({
   readinessChecks: {
     postgres: () => pingPostgres(pool),
     redis: () => pingRedis(redis),
+  },
+  registerRoutes: (a) => {
+    registerWhatsappWebhook(a, config.whatsappVerifyToken);
   },
 });
 
