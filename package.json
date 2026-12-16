@@ -1,0 +1,14 @@
+{
+  "name": "utshab",
+  "private": true,
+  "packageManager": "pnpm@11.20.0",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "build": "pnpm -r build",
+    "start": "pnpm --filter api start",
+    "dev": "pnpm --filter api dev",
+    "typecheck": "pnpm -r typecheck"
+  }
+}
