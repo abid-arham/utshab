@@ -1,11 +1,16 @@
-import { ConfigError, loadConfig } from './config.js';
+import { createServer } from 'node:http';
+import { ConfigError, loadConfig, type Config } from './config.js';
+import { createPool, pingPostgres } from './db.js';
+import { createApp } from './http/app.js';
+import { createLogger } from './logger.js';
+import { createRedis, pingRedis } from './redis.js';
 import { readPackageInfo } from './version.js';
 
 const { name, version } = readPackageInfo();
 
+let config: Config;
 try {
-  const config = loadConfig();
-  console.log(`utshab ${name} v${version} (${config.nodeEnv}, port ${String(config.port)})`);
+  config = loadConfig();
 } catch (error) {
   if (error instanceof ConfigError) {
     console.error(`utshab ${name} v${version} refused to start.\n${error.message}`);
@@ -14,3 +19,62 @@ try {
   }
   throw error;
 }
+
+const logger = createLogger(config);
+
+const pool = createPool(config.databaseUrl);
+pool.on('error', (err) => {
+  logger.error({ err }, 'postgres pool error');
+});
+
+const redis = createRedis(config.redisUrl);
+redis.on('error', (err) => {
+  logger.warn({ err }, 'redis connection error');
+});
+
+const app = createApp({
+  logger,
+  version,
+  readinessChecks: {
+    postgres: () => pingPostgres(pool),
+    redis: () => pingRedis(redis),
+  },
+});
+
+const server = createServer(app);
+server.on('error', (err) => {
+  logger.fatal({ err }, 'server failed to start');
+  process.exit(1);
+});
+server.listen(config.port, () => {
+  logger.info({ port: config.port, env: config.nodeEnv, version }, 'utshab api listening');
+});
+
+// Open the first connections now, so the first readiness probe doesn't pay for them.
+void Promise.allSettled([pingPostgres(pool), pingRedis(redis)]).then(([postgres, redisPing]) => {
+  const state = (r: PromiseSettledResult<void>) => (r.status === 'fulfilled' ? 'ok' : 'down');
+  const checks = { postgres: state(postgres), redis: state(redisPing) };
+  if (checks.postgres === 'ok' && checks.redis === 'ok')
+    logger.info({ checks }, 'dependencies ready');
+  else logger.warn({ checks }, 'dependencies not ready yet');
+});
+
+let shuttingDown = false;
+async function shutdown(signal: NodeJS.Signals): Promise<void> {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  logger.info({ signal }, 'shutting down');
+  setTimeout(() => {
+    logger.error('shutdown timed out; forcing exit');
+    process.exit(1);
+  }, 10_000).unref();
+  await new Promise<void>((resolve) =>
+    server.close(() => {
+      resolve();
+    }),
+  );
+  await Promise.allSettled([pool.end(), redis.quit()]);
+  process.exit(0);
+}
+process.on('SIGTERM', (signal) => void shutdown(signal));
+process.on('SIGINT', (signal) => void shutdown(signal));
