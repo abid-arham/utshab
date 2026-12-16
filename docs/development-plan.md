@@ -1,0 +1,181 @@
+# Utshab: development plan (phases and micro tasks)
+
+*16 Dec 2026. Built from [utshab-plan.md](utshab-plan.md) §4 (build), §4.5 (MVP scope) and §5 (roadmap). Workflow rules are in [CONTRIBUTING.md](../CONTRIBUTING.md).*
+
+## How to read this
+- **One micro task = one branch = one pull request.** Each is small enough to review in one sitting, from a few hours up to 1.5 days.
+- **Branch names** come from the type, phase and task, e.g. `feat/p3-webhook-signature`. The types are `feat`, `fix`, `chore`, `test`, `docs` and `spike`.
+- **Depends on:** a task starts only after the tasks it lists have merged.
+- **Done when:** the acceptance test for the pull request. Every PR must also pass CI: lint, typecheck, tests and build.
+- **Phase release:** when a phase is finished, `main` is tagged (`v0.<phase>.0`) and a short release note is written.
+
+## Stack (from the product plan §4.2)
+- **Language and server:** Node.js 24 and TypeScript (strict), on Fastify.
+- **Data:** PostgreSQL through Drizzle ORM and its migrations, and Redis for leaderboards and rate limits.
+- **Tooling:**
+  - Vitest for tests, and Testcontainers to run Postgres and Redis in integration tests;
+  - pnpm for packages;
+  - ESLint and Prettier;
+  - Docker Compose for local Postgres and Redis.
+- **Hosting:** Singapore region, decided in P9.
+- **External services:**
+  - WhatsApp Cloud API and Flows, used directly with Meta;
+  - bKash Subscription Payment;
+  - Google Sheets for the question import in the MVP.
+
+## Phase overview
+| Phase | Goal | Roadmap window | Tag |
+|---|---|---|---|
+| P0 | Repo foundation and CI | 16–20 Dec | v0.0.0 |
+| P1 | Week-1 technical test (spikes) | 16 Dec – 3 Jan | — (findings in docs/) |
+| P2 | Core domain: data model, stars, questions, game engine | 4–12 Jan | v0.2.0 |
+| P3 | WhatsApp messaging and onboarding | 6–14 Jan | v0.3.0 |
+| P4 | Flows: nightly show and practice packs | 12–22 Jan | v0.4.0 |
+| P5 | Trial, paywall, bKash subscription | 15–27 Jan | v0.5.0 |
+| P6 | Donations and shared meals | 20–29 Jan | v0.6.0 |
+| P7 | Leaderboards and district league | 22–30 Jan | v0.7.0 |
+| P8 | Admin, content import, analytics | 20–31 Jan | v0.8.0 |
+| P9 | Beta hardening and deploy | 27 Jan – 7 Feb | **v1.0.0-beta** |
+| P10 | v1.1 (Boishakh): challenges, teams, Friday quiz, new formats | Mar – 13 Apr | v1.1.0 |
+
+Phases P3–P8 overlap in the roadmap. On your own, work through them in the order of the "Depends on" column.
+
+---
+
+## P0: repo foundation
+| ID | Branch | Task | Depends on | Done when |
+|---|---|---|---|---|
+| P0.1 | `chore/p0-scaffold` | pnpm + TypeScript strict, `src/` layout (modules: `whatsapp`, `flows`, `game`, `stars`, `billing`, `donations`, `leaderboard`, `admin`), npm scripts | — | `pnpm build` and `pnpm start` print a version |
+| P0.2 | `chore/p0-lint-format` | ESLint and Prettier, `.editorconfig`, lint-staged pre-commit hook | P0.1 | `pnpm lint` passes; a badly formatted file fails the hook |
+| P0.3 | `chore/p0-test-setup` | Vitest with coverage, a sample unit test, a Testcontainers helper | P0.1 | `pnpm test` runs; coverage report generated |
+| P0.4 | `chore/p0-ci` | GitHub Actions: install → lint → typecheck → test → build, on PRs and `main` | P0.2, P0.3 | Green check required to merge |
+| P0.5 | `chore/p0-docker-compose` | Postgres 17 + Redis in `docker-compose.yml`, `.env.example` | P0.1 | `docker compose up` starts both, with healthchecks passing |
+| P0.6 | `feat/p0-config` | Env loader with schema validation (zod); the app refuses to start on a missing secret | P0.1 | Unit tests for valid and invalid env |
+| P0.7 | `feat/p0-http-server` | Fastify server, `/health` and `/ready` (checks DB and Redis), structured logging (pino) with request IDs | P0.5, P0.6 | Integration test hits both endpoints |
+| P0.8 | `feat/p0-db-migrations` | Drizzle setup, migration runner, an empty first migration | P0.5 | `pnpm db:migrate` is repeatable on an empty and on a migrated DB |
+| P0.9 | `docs/p0-adr-stack` | ADR-001 records the stack choice; ADR template | — | `docs/adr/0001-stack.md` merged |
+
+## P1: week-1 technical test (product plan §4.4)
+Spike branches hold throwaway code. They merge only their findings, as `docs/spikes/<name>.md`.
+
+| ID | Branch | Question to answer | Done when |
+|---|---|---|---|
+| P1.1 | `chore/p1-meta-setup` | Meta Business verification started, test number, app and webhook URL (tunnel) | Test number receives a message, and the webhook logs it |
+| P1.2 | `spike/p1-flow-loop` | (a) Can one data-exchange Flow serve 10 questions by returning the same screen with new data, plus "play again"? | Recorded demo + finding doc |
+| P1.3 | `spike/p1-flow-billing` | (b) Are Flow screen changes billed as messages? | Billed-message count from Meta's pricing data for 5 test games |
+| P1.4 | `spike/p1-bangla-render` | (c) Do Bangla text and images render well on low-end Android? | Screenshots from 3 phones, issues listed |
+| P1.5 | `spike/p1-bkash-webview` | (d) Does the bKash subscription checkout work inside WhatsApp's in-app browser? | Sandbox agreement created from WhatsApp |
+| P1.6 | `spike/p1-latency` | (e) Is each question under 1.5 s from Bangladesh networks? | p50/p95 per question on mobile data |
+| P1.7 | `docs/p1-go-no-go` | Decision: Flows (A), batching all 10 questions on one screen, or web mini-game (C) | ADR-002 merged |
+
+## P2: core domain
+| ID | Branch | Task | Depends on | Done when |
+|---|---|---|---|---|
+| P2.1 | `feat/p2-schema-players` | `players` table (WhatsApp ID hash + encrypted number, display name, district, created, consent flags) and `districts` seed (64) | P0.8 | Migration + repository tests |
+| P2.2 | `feat/p2-schema-questions` | `questions` (Bangla text, 4 options, answer, topic, difficulty, district, source URL, review status), `question_sets` | P0.8 | Migration + tests |
+| P2.3 | `feat/p2-schema-games` | `games` (show/practice, scheduled window), `plays`, `answers` with server timestamps | P2.1, P2.2 | Migration + tests |
+| P2.4 | `feat/p2-star-ledger` | Append-only `star_ledger` (amount, reason, ref); balance is a sum; no update/delete (DB trigger) | P2.1 | Tests: balance correct; an update or delete is rejected |
+| P2.5 | `feat/p2-scoring` | Pure scoring function: 10 ⭐ per correct answer + up to 5 ⭐ speed bonus from server-measured time | — | Table-driven unit tests |
+| P2.6 | `feat/p2-game-engine` | Start play → serve next question → record answer → finish; shuffled options per player; one play per show | P2.3, P2.5 | Integration tests for the whole play, replays and timeouts |
+| P2.7 | `feat/p2-scheduler` | Nightly show opens 9 PM and closes at midnight Asia/Dhaka (Ramadan profile 10:30 PM); practice-pack fair use (4 a day) | P2.6 | Tests with a fake clock |
+| P2.8 | `feat/p2-welcome-bonus` | 300 ⭐ on first join, exactly once | P2.4 | Repeat-join test |
+
+## P3: WhatsApp messaging and onboarding
+| ID | Branch | Task | Depends on | Done when |
+|---|---|---|---|---|
+| P3.1 | `feat/p3-webhook-verify` | GET verification challenge | P0.7 | Test with Meta's challenge format |
+| P3.2 | `feat/p3-webhook-signature` | Check `X-Hub-Signature-256` on raw body; reject on mismatch | P3.1 | Tests for valid, tampered and missing signatures |
+| P3.3 | `feat/p3-inbound-queue` | Acknowledge with 200 fast, then process through a job queue (BullMQ on Redis); ignore duplicate message IDs | P3.2 | Duplicate webhook processed once |
+| P3.4 | `feat/p3-outbound-client` | Cloud API client: text, interactive buttons and lists, link button, Flow message; retries with backoff | P0.6 | Contract tests against a recorded mock |
+| P3.5 | `feat/p3-message-cost-log` | Store each outbound message and the pricing category and billable flag from status webhooks | P3.3, P3.4 | Cost per player per day can be queried |
+| P3.6 | `feat/p3-onboarding` | "খেলব" → welcome → district picker (list or Flow) → 300 ⭐ → game menu | P2.1, P2.8, P3.4 | End-to-end test with a mocked Meta API |
+| P3.7 | `feat/p3-commands` | Keywords: মেনু, স্টার, বাতিল, সাহায্য (menu, stars, cancel, help); unknown text → menu | P3.6 | Tests for each keyword |
+| P3.8 | `feat/p3-24h-window` | Track each player's 24-hour reply window and block free-form sends outside it | P3.3 | Test: a send outside the window is refused |
+
+## P4: Flows
+| ID | Branch | Task | Depends on | Done when |
+|---|---|---|---|---|
+| P4.1 | `feat/p4-flow-crypto` | Flows endpoint encryption (RSA-OAEP key exchange + AES-GCM), key loading, health ping | P0.7 | Tests against Meta's sample payloads |
+| P4.2 | `feat/p4-flow-json-show` | Flow JSON for the nightly show: question screen + result screen, Bangla copy | P1.7 | Validates in Meta's Flow Builder |
+| P4.3 | `feat/p4-flow-show-endpoint` | Data exchange: INIT → question N → answer → next → result; server timing | P2.6, P4.1, P4.2 | Integration test plays 10 questions |
+| P4.4 | `feat/p4-flow-practice` | 7-question practice packs by theme | P4.3 | Same test, plus the fair-use limit |
+| P4.5 | `feat/p4-result-screen` | Result: score, ⭐ earned, district rank, progress to the next ৳5, "play again" or "challenge" | P4.3, P6.3 | Snapshot test of the screen data |
+| P4.6 | `feat/p4-send-flow` | Send the show or pack as one Flow message from the menu; count billed messages per session | P3.4, P4.3 | Average of 1.2 or fewer billed messages per game in staging |
+
+## P5: trial, paywall and bKash subscription
+| ID | Branch | Task | Depends on | Done when |
+|---|---|---|---|---|
+| P5.1 | `feat/p5-schema-subscriptions` | `subscriptions` and `payments` tables, with states: trial, active, past_due, cancelled, expired | P2.1 | Migration + state-machine tests |
+| P5.2 | `feat/p5-trial-gate` | 5 free games, then the paywall message (copy from product plan §3.6) | P2.6, P5.1 | Game 6 is blocked for non-subscribers |
+| P5.3 | `feat/p5-bkash-client` | bKash token grant/refresh and subscription APIs (sandbox) | P0.6, P1.5 | Contract tests with recorded sandbox responses |
+| P5.4 | `feat/p5-subscribe-page` | Signed, expiring link → consent page (Bangla, auto-renew terms) → bKash agreement | P5.3 | Manual sandbox test + unit tests for the link signature |
+| P5.5 | `feat/p5-bkash-callbacks` | Callbacks and webhooks: activate, renew, fail; check status with the API, never trust the callback alone | P5.4 | Tests for success, failure, a replayed callback and an amount mismatch |
+| P5.6 | `feat/p5-cancel` | "বাতিল" → cancel the agreement → access until the end of the paid period → confirmation | P3.7, P5.5 | End-to-end test |
+| P5.7 | `feat/p5-payment-failure` | One polite utility message on a failed renewal; past_due grace period | P5.5 | Test: exactly one message sent |
+| P5.8 | `feat/p5-one-time-fallback` | ৳150 one-time checkout for a 30-day pass, behind a feature flag | P5.3 | Works with the flag on; hidden with it off |
+
+## P6: donations and shared meals
+| ID | Branch | Task | Depends on | Done when |
+|---|---|---|---|---|
+| P6.1 | `feat/p6-schema-causes` | `causes` (partner, meal cost in ৳ set by the partner, season, active) and `meals` (cause, target ৳, filled ৳, served_at) | P0.8 | Migration + tests |
+| P6.2 | `feat/p6-donation-pool` | Monthly pool = 10% of revenue confirmed by bKash; `pool_ledger` that is only ever added to | P5.5 | The pool always equals 10% of confirmed payments (test) |
+| P6.3 | `feat/p6-milestones` | Every 1,000 ⭐ → ৳5 contribution to the open meal of the player's chosen cause; the contribution is recorded against the player | P2.4, P6.1, P6.2 | Ledger tests; can't exceed the pool |
+| P6.4 | `feat/p6-meal-fill` | Meal fills → marked served → the next meal opens; any overflow carries to the next meal | P6.3 | Concurrency test: simultaneous contributions never overfill |
+| P6.5 | `feat/p6-choose-cause` | Player picks a cause; defaults to the seasonal cause | P6.1, P3.7 | End-to-end test |
+| P6.6 | `feat/p6-month-close` | Month-end: unused pool → community meals; report data (৳ in, meals served, by cause) | P6.4 | Totals match the pool ledger |
+| P6.7 | `feat/p6-impact-text` | Text impact message: "আপনি N বেলার খাবারে অংশ নিয়েছেন" (you helped with N meals); never claims a whole meal for one player | P6.4 | Copy test for the wording rule |
+
+## P7: leaderboards and district league
+| ID | Branch | Task | Depends on | Done when |
+|---|---|---|---|---|
+| P7.1 | `feat/p7-redis-boards` | Daily, weekly and monthly national boards in Redis sorted sets, rebuilt from Postgres | P2.6 | Rebuild test |
+| P7.2 | `feat/p7-district-league` | District standings (average of each district's top-N players, so larger districts don't dominate) | P7.1 | Unit tests for the formula |
+| P7.3 | `feat/p7-rank-lookup` | Player's national and district rank for the result screen; hidden until the show closes | P7.1 | Test: no rank shown before midnight |
+| P7.4 | `feat/p7-channel-export` | Morning post text for the Channel (top 10, top districts) to copy and paste by hand | P7.2 | Snapshot test |
+
+## P8: admin, content and analytics
+| ID | Branch | Task | Depends on | Done when |
+|---|---|---|---|---|
+| P8.1 | `feat/p8-admin-auth` | Admin login (email + TOTP), roles: admin, editor | P0.7 | Auth tests |
+| P8.2 | `feat/p8-sheets-import` | Import questions from Google Sheets; validate fields and the source link; check for duplicates | P2.2 | Bad rows reported, good rows imported |
+| P8.3 | `feat/p8-question-review` | Review queue: draft → reviewed → scheduled; religious questions need a scholar's approval | P8.1, P8.2 | State tests |
+| P8.4 | `feat/p8-show-scheduler-ui` | Pick 10 questions per night, with a warning when the 4-week buffer runs low | P8.3, P2.7 | Manual QA + tests |
+| P8.5 | `feat/p8-report-question` | "এই প্রশ্নে ভুল আছে" ("this question has a mistake") from the result screen → admin queue | P4.5, P8.3 | End-to-end test |
+| P8.6 | `feat/p8-causes-admin` | Manage causes, meal cost, the pool view, mark meals delivered with a receipt upload | P6.1, P8.1 | Manual QA |
+| P8.7 | `feat/p8-analytics-events` | `events` table: join, game_start/finish, paywall_view, subscribe, cancel, milestone | P2.6, P5.5 | Events emitted in tests |
+| P8.8 | `chore/p8-metabase` | Metabase in Compose, with dashboards for trial completion, trial→paid, D7/D30, churn, cost per game | P8.7, P3.5 | Dashboards show seed data |
+
+## P9: beta hardening and deploy
+| ID | Branch | Task | Depends on | Done when |
+|---|---|---|---|---|
+| P9.1 | `feat/p9-anti-cheat` | Flag impossible answer times and unusual scores; rate-limit by player | P4.3 | Tests with synthetic cheaters |
+| P9.2 | `feat/p9-privacy` | Bangla privacy notice, "মুছে দিন" ("delete") command → anonymise the player, keep the ledgers | P3.7 | Deletion test |
+| P9.3 | `chore/p9-observability` | Error tracking, uptime check, alerts on webhook failures and payment failures | P0.7 | A test alert fires |
+| P9.4 | `test/p9-load` | k6 load test: 2,000 players in the 9 PM peak | P4.6 | p95 under 1.5 s, recorded in docs |
+| P9.5 | `chore/p9-deploy` | Singapore hosting, managed Postgres and Redis, backups, a CD pipeline from tags | P0.4 | Staging and production deploy from a tag |
+| P9.6 | `chore/p9-secrets` | Secrets in the host's secret store; key rotation for Flows and bKash written up | P9.5 | Runbook merged |
+| P9.7 | `test/p9-e2e-beta` | Scripted full journey on staging: join → 5 games → subscribe (sandbox) → milestone → cancel | All of P3–P6 | Passes twice in a row |
+| P9.8 | `docs/p9-runbook` | On-call runbook: Meta outage, bKash outage, a wrong question, a donation dispute | — | Merged; tag **v1.0.0-beta** |
+
+## P10: v1.1, Boishakh (product plan §4.5)
+Write these up in detail after the Ramadan data comes in.
+- `feat/p10-friend-challenge`
+- `feat/p10-teams`
+- `feat/p10-friday-grand-quiz`
+- `feat/p10-picture-round`
+- `feat/p10-emoji-puzzle`
+- `feat/p10-word-scramble`
+- `feat/p10-impact-card-image`
+- `feat/p10-sponsor-matching`
+
+## Critical path to the beta
+1. P0.1 → P0.8
+2. P1.7 (the go/no-go decision)
+3. P2.6
+4. P3.6
+5. P4.3
+6. P5.5
+7. P6.4
+8. P9.7
+
+bKash onboarding (in the product plan's set-up phase) runs outside the code. It is the slowest step and blocks P5.3–P5.5 from going live.
