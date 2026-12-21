@@ -6,12 +6,16 @@ import type { InboundEvent } from './events.js';
 const QUEUE = 'messenger-inbound';
 /** How long a finished event is remembered, so that Meta sending it again does nothing. */
 const REMEMBER_SECONDS = 24 * 60 * 60;
+/** Failed events are kept longer, to find out why. The privacy notice promises at most 7 days. */
+const KEEP_FAILED_SECONDS = 6 * REMEMBER_SECONDS;
 
 /** BullMQ waits for a first connection for as long as it takes, which would leave Meta hanging. */
 const ADD_TIMEOUT_MS = 3_000;
 
 export interface InboundQueue {
   add: (events: InboundEvent[]) => Promise<void>;
+  /** Deletes old events, which hold what players wrote. Call it regularly. */
+  clean: () => Promise<void>;
   close: () => Promise<void>;
 }
 
@@ -24,7 +28,7 @@ export function createInboundQueue(redisUrl: string, logger: Logger): InboundQue
       attempts: 3,
       backoff: { type: 'exponential', delay: 1_000 },
       removeOnComplete: { age: REMEMBER_SECONDS },
-      removeOnFail: { age: 7 * REMEMBER_SECONDS },
+      removeOnFail: { age: KEEP_FAILED_SECONDS },
     },
   });
   queue.on('error', (err) => {
@@ -44,6 +48,11 @@ export function createInboundQueue(redisUrl: string, logger: Logger): InboundQue
         added.then(() => undefined),
         ADD_TIMEOUT_MS,
       );
+    },
+    // BullMQ applies the ages above only when another event completes or fails.
+    clean: async () => {
+      await queue.clean(REMEMBER_SECONDS * 1_000, 1_000, 'completed');
+      await queue.clean(KEEP_FAILED_SECONDS * 1_000, 1_000, 'failed');
     },
     close: () => queue.close(),
   };

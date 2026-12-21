@@ -111,12 +111,12 @@ Nothing in this phase sends a payment message in chat.
 
 | ID | Branch | Task | Depends on | Done when |
 |---|---|---|---|---|
-| P5.1 | `feat/p5-schema-subscriptions` | `subscriptions` and `payments` tables, with states: trial, active, past_due, cancelled, expired. Subscribers skip the trial limit (`trialOver`) | P2.1, P5.2 | Migration + state-machine tests |
+| P5.1 | `feat/p5-schema-subscriptions` | `subscriptions` and `payments` tables, with states: trial, active, past_due, cancelled, expired. Subscribers skip the trial limit (`trialOver`). Decide whether someone who deletes their data and comes back gets a new free trial: since P9.2 they do | P2.1, P5.2 | Migration + state-machine tests |
 | P5.2 | `feat/p5-trial-gate` | 5 free games, then no more games: every message gets one neutral closing line. Built before P5.1, so it applies to everyone until subscribers exist | P2.6 | Game 6 is blocked for non-subscribers; the copy test finds no mention of payment |
 | P5.3 | `feat/p5-bkash-client` | bKash token grant/refresh and subscription APIs (sandbox). First settle Meta's answer on digital goods ([ADR-002](adr/0002-messenger-first.md)) | P0.6, P1.5, P4.3 | Contract tests with recorded sandbox responses |
 | P5.4 | `feat/p5-subscribe-page` | Website page: connect Messenger with a one-time code (`m.me` link, or typed in chat) → confirm the player's name → consent (Bangla, auto-renew terms) → bKash agreement | P1.7, P3.3, P5.3 | Manual sandbox test + tests for a used, expired and wrong code |
 | P5.5 | `feat/p5-bkash-callbacks` | Callbacks and webhooks: activate, renew, fail; check status with the API, never trust the callback alone | P5.4 | Tests for success, failure, a replayed callback and an amount mismatch |
-| P5.6 | `feat/p5-cancel` | Cancel on the website, after connecting Messenger the same way → cancel the agreement → access until the end of the paid period → confirmation on the page | P5.4, P5.5 | End-to-end test |
+| P5.6 | `feat/p5-cancel` | Cancel on the website, after connecting Messenger the same way → cancel the agreement → access until the end of the paid period → confirmation on the page. Deleting data in chat must cancel the subscription too | P5.4, P5.5 | End-to-end test |
 | P5.7 | `feat/p5-payment-failure` | past_due grace period after a failed renewal, then back to the trial limit; no chat message | P5.5 | Test: access ends after the grace period and nothing is sent |
 | P5.8 | `feat/p5-one-time-fallback` | ৳150 one-time checkout for a 30-day pass, behind a feature flag | P5.3 | Works with the flag on; hidden with it off |
 

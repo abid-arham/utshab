@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import type { Db } from '../../db.js';
 import { players } from '../../schema.js';
@@ -26,4 +27,21 @@ export async function updatePlayer(db: Db, id: number, update: PlayerUpdate): Pr
   const [player] = await db.update(players).set(update).where(eq(players.id, id)).returning();
   if (!player) throw new Error(`No player ${String(id)}`);
   return player;
+}
+
+/**
+ * Removes everything that says who the player is, for good. Their games and stars
+ * stay, because the ledgers and the district league must still add up. If the
+ * same person writes again, they are a new player.
+ */
+export async function anonymisePlayer(db: Db, id: number): Promise<void> {
+  await db
+    .update(players)
+    .set({
+      messengerId: `deleted-${randomUUID()}`,
+      displayName: null,
+      privacyAcceptedAt: null,
+      publicNameAcceptedAt: null,
+    })
+    .where(eq(players.id, id));
 }
