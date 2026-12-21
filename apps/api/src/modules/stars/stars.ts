@@ -1,5 +1,5 @@
 import { eq, sum } from 'drizzle-orm';
-import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
+import type { Db } from '../../db.js';
 import { starLedger } from '../../schema.js';
 
 export type StarEntry = Pick<
@@ -8,7 +8,7 @@ export type StarEntry = Pick<
 >;
 
 /** Adds an entry. Returns false when this reason and ref were already recorded for the player. */
-export async function addStars(db: NodePgDatabase, entry: StarEntry): Promise<boolean> {
+export async function addStars(db: Db, entry: StarEntry): Promise<boolean> {
   const added = await db
     .insert(starLedger)
     .values(entry)
@@ -17,7 +17,7 @@ export async function addStars(db: NodePgDatabase, entry: StarEntry): Promise<bo
   return added.length > 0;
 }
 
-export async function getStarBalance(db: NodePgDatabase, playerId: number): Promise<number> {
+export async function getStarBalance(db: Db, playerId: number): Promise<number> {
   const [row] = await db
     .select({ balance: sum(starLedger.amount).mapWith(Number) })
     .from(starLedger)

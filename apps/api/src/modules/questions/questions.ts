@@ -1,12 +1,12 @@
 import { and, asc, eq, getTableColumns, inArray } from 'drizzle-orm';
-import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
+import type { Db } from '../../db.js';
 import { questions, questionSetItems, questionSets } from '../../schema.js';
 
 export type Question = typeof questions.$inferSelect;
 
 /** Saves an ordered set of questions and returns its ID. Players see only reviewed questions. */
 export async function createQuestionSet(
-  db: NodePgDatabase,
+  db: Db,
   name: string,
   questionIds: readonly number[],
 ): Promise<number> {
@@ -29,7 +29,7 @@ export async function createQuestionSet(
 }
 
 /** The set's questions, in the order they are asked. */
-export async function getSetQuestions(db: NodePgDatabase, setId: number): Promise<Question[]> {
+export async function getSetQuestions(db: Db, setId: number): Promise<Question[]> {
   return db
     .select(getTableColumns(questions))
     .from(questionSetItems)
