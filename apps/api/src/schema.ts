@@ -189,7 +189,7 @@ export const answers = pgTable(
     questionId: integer('question_id')
       .notNull()
       .references(() => questions.id),
-    /** Both times come from the server, never from the player's device. */
+    /** Asked is our time. Answered is Meta's time for the tap, kept between asked and received. */
     askedAt: timestamp('asked_at', { withTimezone: true }).notNull().defaultNow(),
     answeredAt: timestamp('answered_at', { withTimezone: true }),
     /** Index into the question's own options, whatever order the player saw them in. */

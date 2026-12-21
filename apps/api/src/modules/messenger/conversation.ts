@@ -68,7 +68,7 @@ export async function respond(
 
   const [, playId, position, choice] = (ANSWER.exec(command ?? '') ?? []).map(Number);
   if (playId !== undefined && position !== undefined && choice !== undefined) {
-    const tapped = { playId, playerId: player.id, position, choice };
+    const tapped = { playId, playerId: player.id, position, choice, tappedAt: event.sentAt };
     const answered = await answerQuestion(db, tapped, now);
     if (answered?.result) {
       const { correct, rightOption } = answered.result;

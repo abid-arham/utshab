@@ -51,7 +51,7 @@ describe('nightly show in chat', () => {
   });
 
   const send = (senderId: string, what: { payload?: string; text?: string }, now: Date) =>
-    respond(db, { id: 'e', senderId, sentAt: 0, ...what }, now);
+    respond(db, { id: 'e', senderId, sentAt: now.getTime(), ...what }, now);
 
   /** Taps the button with this title on an earlier message. */
   function press(who: string, message: OutboundMessage, title: string, now: Date) {

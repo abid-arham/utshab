@@ -86,10 +86,20 @@ export async function resumePlay(db: Db, playerId: number, now = new Date()): Pr
 /**
  * Records an answer and returns the next step. An answer to any but the current
  * question is ignored. Returns null when the player has no such play.
+ *
+ * `tappedAt` is when the player tapped, in milliseconds since 1970, so that a slow
+ * delivery doesn't cost them the speed bonus. It counts only between the time the
+ * question was asked and `now`.
  */
 export async function answerQuestion(
   db: Db,
-  answer: { playId: number; playerId: number; position: number; choice: number },
+  answer: {
+    playId: number;
+    playerId: number;
+    position: number;
+    choice: number;
+    tappedAt?: number;
+  },
   now = new Date(),
 ): Promise<Answered | null> {
   return db.transaction(async (tx) => {
@@ -109,9 +119,11 @@ export async function answerQuestion(
       const current = asked.at(-1);
       const question = set[answer.position];
       if (question && current?.position === answer.position && current.choice === null) {
+        const tappedAt = Math.max(current.askedAt.getTime(), answer.tappedAt ?? now.getTime());
+        const answeredAt = new Date(Math.min(tappedAt, now.getTime()));
         await tx
           .update(answers)
-          .set({ choice: answer.choice, answeredAt: now })
+          .set({ choice: answer.choice, answeredAt })
           .where(and(eq(answers.playId, play.id), eq(answers.position, answer.position)));
         result = {
           correct: answer.choice === question.answer,

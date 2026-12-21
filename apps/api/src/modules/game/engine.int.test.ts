@@ -119,6 +119,20 @@ describe('game engine', () => {
     expect(row).toMatchObject({ askedAt: at(1), answeredAt: at(61) });
   });
 
+  it('times an answer by the tap, but never before the question or after now', async () => {
+    for (const [tapped, counted] of [
+      [3, 3], // delivered 60 seconds late
+      [-100, 1],
+      [999, 63],
+    ] as const) {
+      const { playerId, playId } = await begin();
+      const answer = { playId, playerId, position: 0, choice: RIGHT };
+      await answerQuestion(db, { ...answer, tappedAt: at(tapped).getTime() }, at(63));
+      const [row] = await db.select().from(answers).where(eq(answers.playId, playId));
+      expect(row).toMatchObject({ askedAt: at(1), answeredAt: at(counted) });
+    }
+  });
+
   it('ignores buttons from other questions and repeats the current one', async () => {
     const { playerId, playId } = await begin();
     const tap = (position: number, choice: number) =>

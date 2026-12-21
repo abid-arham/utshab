@@ -80,6 +80,14 @@ export function createApp(options: AppOptions): Express {
         res.setHeader('X-Request-Id', id);
         return id;
       },
+      // Query strings can carry secrets, such as the verify token in Meta's webhook check.
+      serializers: {
+        req: (req: { url: string }) => ({
+          ...req,
+          query: undefined,
+          url: req.url.split('?')[0],
+        }),
+      },
       // Probes run every few seconds; logging them would drown everything else.
       autoLogging: { ignore: (req) => req.url === '/health' || req.url === '/ready' },
       customLogLevel: (_req, res, err) => {

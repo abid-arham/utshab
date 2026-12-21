@@ -97,14 +97,14 @@ describe('logging', () => {
   it('logs requests with their id and redacts sensitive headers', async () => {
     const { app, lines } = makeApp();
     await request(app)
-      .get('/nope')
+      .get('/nope?hub.verify_token=top-secret')
       .set('X-Request-Id', 'req-1')
       .set('Authorization', 'Bearer top-secret')
       .set('X-Hub-Signature-256', 'sha256=top-secret');
     const line = lines.find((l) => l.msg === 'request completed');
     expect(line).toBeDefined();
     expect(line?.level).toBe(40); // warn, for a 404
-    expect(line?.req).toMatchObject({ id: 'req-1' });
+    expect(line?.req).toMatchObject({ id: 'req-1', url: '/nope' });
     expect(JSON.stringify(lines)).not.toMatch(/top-secret/);
   });
 
