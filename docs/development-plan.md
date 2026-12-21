@@ -2,7 +2,7 @@
 
 *16 Dec 2026. Built from [utshab-plan.md](utshab-plan.md) §4 (build), §4.5 (MVP scope) and §5 (roadmap). Workflow rules are in [CONTRIBUTING.md](../CONTRIBUTING.md).*
 
-## Channel: Messenger first (decided 21 Dec 2026)
+## Channel: Messenger first (decided 21 Dec 2026, [ADR-002](adr/0002-messenger-first.md))
 - **Players use Facebook Messenger, not WhatsApp.** Meta blocks our account from sending WhatsApp Flows ([finding](spikes/p1-flow-loop.md)), and the free trial worked end to end in Messenger ([finding](spikes/p1-messenger.md)).
 - **The chat never mentions payment.** After 5 free games the bot stops offering games and answers with one neutral line. Subscribing and cancelling happen on our website.
 - **This plan wins where [utshab-plan.md](utshab-plan.md) still says WhatsApp.** Its message costs and pricing maths assume WhatsApp Flows and have not been redone.
@@ -73,7 +73,7 @@ Spike branches hold throwaway code. They merge only their findings, as `docs/spi
 | P1.4 | `spike/p1-bangla-render` | (c) Do Bangla text and images render well on low-end Android? | Screenshots from 3 phones, issues listed |
 | P1.5 | `spike/p1-bkash-webview` | (d) Does the bKash subscription checkout work in a phone browser and in Facebook's in-app browser? | Sandbox agreement created from both |
 | P1.6 | `spike/p1-latency` | (e) Does each question arrive in under 1.5 s on Bangladesh networks, with the bot on a hosted server? | p50/p95 per question on mobile data |
-| P1.7 | `docs/p1-go-no-go` | Record the Messenger decision and settle what is still open: does Meta's digital-goods rule allow a subscription sold outside the chat, how do players find the website, and how is a payment there matched to a Messenger player? | ADR-002 merged |
+| P1.7 | `docs/p1-go-no-go` | Which channel do we build for, and how do we sell subscriptions without selling in chat? | **Answered:** Messenger, with subscriptions on our website ([ADR-002](adr/0002-messenger-first.md)) |
 | P1.8 | `spike/p1-messenger` | Can the quiz and the free trial run in Messenger? | **Answered:** yes, on a real phone ([finding](spikes/p1-messenger.md)) |
 
 ## P2: core domain
@@ -113,10 +113,10 @@ Nothing in this phase sends a payment message in chat.
 |---|---|---|---|---|
 | P5.1 | `feat/p5-schema-subscriptions` | `subscriptions` and `payments` tables, with states: trial, active, past_due, cancelled, expired | P2.1 | Migration + state-machine tests |
 | P5.2 | `feat/p5-trial-gate` | 5 free games, then no more games: every message gets one neutral closing line | P2.6, P5.1 | Game 6 is blocked for non-subscribers; the copy test finds no mention of payment |
-| P5.3 | `feat/p5-bkash-client` | bKash token grant/refresh and subscription APIs (sandbox) | P0.6, P1.5 | Contract tests with recorded sandbox responses |
-| P5.4 | `feat/p5-subscribe-page` | Website page: match the visitor to their Messenger player (method from P1.7) → consent (Bangla, auto-renew terms) → bKash agreement | P1.7, P5.3 | Manual sandbox test + unit tests for the matching |
+| P5.3 | `feat/p5-bkash-client` | bKash token grant/refresh and subscription APIs (sandbox). First settle Meta's answer on digital goods ([ADR-002](adr/0002-messenger-first.md)) | P0.6, P1.5, P4.3 | Contract tests with recorded sandbox responses |
+| P5.4 | `feat/p5-subscribe-page` | Website page: connect Messenger with a one-time code (`m.me` link, or typed in chat) → confirm the player's name → consent (Bangla, auto-renew terms) → bKash agreement | P1.7, P3.3, P5.3 | Manual sandbox test + tests for a used, expired and wrong code |
 | P5.5 | `feat/p5-bkash-callbacks` | Callbacks and webhooks: activate, renew, fail; check status with the API, never trust the callback alone | P5.4 | Tests for success, failure, a replayed callback and an amount mismatch |
-| P5.6 | `feat/p5-cancel` | Cancel on the website → cancel the agreement → access until the end of the paid period → confirmation on the page | P5.4, P5.5 | End-to-end test |
+| P5.6 | `feat/p5-cancel` | Cancel on the website, after connecting Messenger the same way → cancel the agreement → access until the end of the paid period → confirmation on the page | P5.4, P5.5 | End-to-end test |
 | P5.7 | `feat/p5-payment-failure` | past_due grace period after a failed renewal, then back to the trial limit; no chat message | P5.5 | Test: access ends after the grace period and nothing is sent |
 | P5.8 | `feat/p5-one-time-fallback` | ৳150 one-time checkout for a 30-day pass, behind a feature flag | P5.3 | Works with the flag on; hidden with it off |
 

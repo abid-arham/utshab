@@ -35,7 +35,7 @@ The slow replies came from the test computer. Its first DNS server was not answe
 ## Limits set by Meta
 
 - **Who can play:** only people with a role on the app, until Meta approves it. Meta's overview says a bot for your own Page needs no App Review, but its App Review page says any app used by people without a role does. Plan for the review. The overview also asks for business verification.
-- **Selling:** Developer Policies 5.6.c says "Don't use Messenger and/or Instagram Messaging features, including messaging and calling, to sell digital goods." Keeping payment out of the chat lowers this risk, but we have not confirmed that it is enough.
+- **Selling:** Developer Policies 5.6.6.c says "Don't use Messenger and/or Instagram Messaging features, including messaging and calling, to sell digital goods." Keeping payment out of the chat lowers this risk, but we have not confirmed that it is enough.
 - **Cost:** Meta says "The Messenger Platform is free to use", so P1.3's billing question no longer applies.
 
 ## Not tested
