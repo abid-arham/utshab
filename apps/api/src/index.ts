@@ -2,6 +2,7 @@ import { createServer } from 'node:http';
 import { ConfigError, loadConfig, type Config } from './config.js';
 import { createPool, pingPostgres } from './db.js';
 import { createApp } from './http/app.js';
+import { createInboundQueue, startInboundWorker } from './modules/messenger/inbound-queue.js';
 import { registerMessengerWebhook } from './modules/messenger/webhook.js';
 import { createLogger } from './logger.js';
 import { createRedis, pingRedis } from './redis.js';
@@ -33,6 +34,13 @@ redis.on('error', (err) => {
   logger.warn({ err }, 'redis connection error');
 });
 
+const inbound = createInboundQueue(config.redisUrl, logger);
+const worker = startInboundWorker(config.redisUrl, logger, (event) => {
+  // P3.6 replies to the player here.
+  logger.info({ eventId: event.id }, 'messenger event');
+  return Promise.resolve();
+});
+
 const app = createApp({
   logger,
   version,
@@ -44,6 +52,7 @@ const app = createApp({
     registerMessengerWebhook(a, {
       verifyToken: config.messengerVerifyToken,
       appSecret: config.metaAppSecret,
+      onEvents: inbound.add,
     });
   },
 });
@@ -80,6 +89,8 @@ async function shutdown(signal: NodeJS.Signals): Promise<void> {
       resolve();
     }),
   );
+  // Let the events in progress finish before closing what they use.
+  await Promise.allSettled([worker.close(), inbound.close()]);
   await Promise.allSettled([pool.end(), redis.quit()]);
   process.exit(0);
 }

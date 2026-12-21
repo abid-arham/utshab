@@ -1,11 +1,14 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import type { Express } from 'express';
+import { parseEvents, type InboundEvent } from './events.js';
 
 export interface WebhookOptions {
   /** Any string, entered again in the Meta app dashboard. */
   verifyToken: string;
   /** Meta signs every event with this. */
   appSecret: string;
+  /** Stores the events. Meta is answered only once this is done, and sends them again if it fails. */
+  onEvents: (events: InboundEvent[]) => Promise<void>;
 }
 
 /** Meta's Messenger webhook: the subscription handshake, and inbound events. */
@@ -19,12 +22,14 @@ export function registerMessengerWebhook(app: Express, options: WebhookOptions):
     res.sendStatus(403);
   });
 
-  app.post('/webhooks/messenger', (req, res) => {
+  app.post('/webhooks/messenger', async (req, res) => {
     if (!isSigned(req.rawBody, req.get('X-Hub-Signature-256'), options.appSecret)) {
       req.log.warn('messenger webhook with a bad signature');
       res.sendStatus(401);
       return;
     }
+    const events = parseEvents(req.body);
+    if (events.length > 0) await options.onEvents(events);
     res.sendStatus(200);
   });
 }
