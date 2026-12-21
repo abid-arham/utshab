@@ -1,13 +1,17 @@
 import { createHash } from 'node:crypto';
-import { and, asc, eq } from 'drizzle-orm';
+import { and, asc, eq, gte, isNull, lte } from 'drizzle-orm';
 import type { Db } from '../../db.js';
-import { answers, games, plays } from '../../schema.js';
+import { answers, games, players, plays } from '../../schema.js';
 import { getSetQuestions, type Question } from '../questions/questions.js';
 import { addStars } from '../stars/stars.js';
+import { dhakaDayStart } from './schedule.js';
 import { scoreAnswer } from './scoring.js';
 
 type Game = typeof games.$inferSelect;
 type Play = typeof plays.$inferSelect;
+
+/** Fair use: how many practice packs a player can start in one day, Dhaka time. */
+const PRACTICE_PACKS_A_DAY = 4;
 
 /** What the player should see next. */
 export type Step =
@@ -21,7 +25,9 @@ export type Step =
       options: { choice: number; label: string }[];
     }
   | { kind: 'finished'; playId: number; correct: number; total: number; stars: number }
-  | { kind: 'closed' };
+  | { kind: 'closed' }
+  /** The player has started all of today's practice packs. */
+  | { kind: 'limit' };
 
 export interface Answered {
   /** Null when the answer did not count: an old button, or the game had closed. */
@@ -44,12 +50,16 @@ export async function startPlay(
     const [game] = await tx.select().from(games).where(eq(games.id, gameId));
     if (!game) throw new Error(`No game ${String(gameId)}`);
     if (!isOpen(game, now)) return { kind: 'closed' };
-    await tx.insert(plays).values({ gameId, playerId, startedAt: now }).onConflictDoNothing();
-    const [play] = await tx
-      .select()
-      .from(plays)
-      .where(and(eq(plays.gameId, gameId), eq(plays.playerId, playerId)))
-      .for('update');
+    // Locking the player makes simultaneous starts wait their turn, so none slips past the limit.
+    await tx.select().from(players).where(eq(players.id, playerId)).for('no key update');
+    const mine = and(eq(plays.gameId, gameId), eq(plays.playerId, playerId));
+    let [play] = await tx.select().from(plays).where(mine).for('update');
+    if (!play) {
+      if (game.kind === 'practice' && (await practiceLimitReached(tx, playerId, now))) {
+        return { kind: 'limit' };
+      }
+      [play] = await tx.insert(plays).values({ gameId, playerId, startedAt: now }).returning();
+    }
     if (!play) throw new Error('Postgres returned no play');
     return advance(tx, play, game, now);
   });
@@ -90,6 +100,46 @@ export async function answerQuestion(
     }
     return { result, next: await advance(tx, play, game, now) };
   });
+}
+
+/**
+ * Finishes plays that were left behind when their game closed, so players get
+ * the stars they earned. Safe to run at any time, and as often as needed.
+ */
+export async function finishClosedPlays(db: Db, now = new Date()): Promise<number> {
+  const left = await db
+    .select({ id: plays.id })
+    .from(plays)
+    .innerJoin(games, eq(games.id, plays.gameId))
+    .where(and(isNull(plays.finishedAt), lte(games.closesAt, now)));
+  // ponytail: one at a time; finish them in batches if a night's leftovers take too long
+  for (const { id } of left) {
+    await db.transaction(async (tx) => {
+      const [row] = await tx
+        .select({ play: plays, game: games })
+        .from(plays)
+        .innerJoin(games, eq(games.id, plays.gameId))
+        .where(eq(plays.id, id))
+        .for('update', { of: plays });
+      if (row) await advance(tx, row.play, row.game, now);
+    });
+  }
+  return left.length;
+}
+
+async function practiceLimitReached(db: Db, playerId: number, now: Date): Promise<boolean> {
+  const today = await db
+    .select({ id: plays.id })
+    .from(plays)
+    .innerJoin(games, eq(games.id, plays.gameId))
+    .where(
+      and(
+        eq(plays.playerId, playerId),
+        eq(games.kind, 'practice'),
+        gte(plays.startedAt, dhakaDayStart(now)),
+      ),
+    );
+  return today.length >= PRACTICE_PACKS_A_DAY;
 }
 
 async function progress(db: Db, play: Play, game: Game) {

@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX "games_one_show_a_night" ON "games" USING btree ("closes_at") WHERE "games"."kind" = 'show';

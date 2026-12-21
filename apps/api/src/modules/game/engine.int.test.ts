@@ -9,7 +9,8 @@ import { startPostgres, type TestPostgres } from '../../test/containers.js';
 import { getOrCreatePlayer } from '../players/players.js';
 import { createQuestionSet } from '../questions/questions.js';
 import { getStarBalance } from '../stars/stars.js';
-import { answerQuestion, startPlay, type Step } from './engine.js';
+import { answerQuestion, finishClosedPlays, startPlay, type Step } from './engine.js';
+import { findOpenShow, scheduleShow } from './schedule.js';
 
 const opensAt = new Date('2027-01-10T21:00:00+06:00');
 const closesAt = new Date('2027-01-11T00:00:00+06:00');
@@ -59,10 +60,11 @@ describe('game engine', () => {
 
   const newPlayer = async () => (await getOrCreatePlayer(db, `p${String(players++)}`)).id;
 
-  async function newGame(): Promise<number> {
+  // Practice games by default, because there can be only one show a night.
+  async function newGame(kind: 'show' | 'practice' = 'practice'): Promise<number> {
     const [game] = await db
       .insert(games)
-      .values({ kind: 'show', questionSetId, opensAt, closesAt })
+      .values({ kind, questionSetId, opensAt, closesAt })
       .returning();
     if (!game) throw new Error('no game');
     return game.id;
@@ -177,6 +179,53 @@ describe('game engine', () => {
       orders.add(options.map((o) => o.choice).join(''));
     }
     expect(orders.size).toBeGreaterThan(3);
+  });
+
+  it('allows four practice packs a day in Dhaka, even when they start at once', async () => {
+    const playerId = await newPlayer();
+    const packs = await Promise.all(Array.from({ length: 6 }, () => newGame()));
+    const steps = await Promise.all(packs.map((id) => startPlay(db, id, playerId, at(1))));
+    expect(steps.filter((s) => s.kind === 'question')).toHaveLength(4);
+    expect(steps.filter((s) => s.kind === 'limit')).toHaveLength(2);
+
+    // A pack that was already started can be picked up again, and the show is not limited.
+    const started = packs[steps.findIndex((s) => s.kind === 'question')] ?? 0;
+    expect((await startPlay(db, started, playerId, at(2))).kind).toBe('question');
+    const show = await scheduleShow(db, { day: '2027-01-10', questionSetId });
+    expect((await startPlay(db, show, playerId, at(3))).kind).toBe('question');
+
+    // The count starts again at midnight.
+    const [tomorrow] = await db
+      .insert(games)
+      .values({ kind: 'practice', questionSetId, opensAt })
+      .returning();
+    expect((await startPlay(db, tomorrow?.id ?? 0, playerId, closesAt)).kind).toBe('question');
+  });
+
+  it('finds the show only while it is open, and allows one a night', async () => {
+    const id = await scheduleShow(db, { day: '2027-02-09', questionSetId, ramadan: true });
+    const find = async (time: string) =>
+      (await findOpenShow(db, new Date(`2027-02-${time}+06:00`)))?.id;
+    expect(await find('09T22:29:59')).toBeUndefined();
+    expect(await find('09T22:30:00')).toBe(id);
+    expect(await find('09T23:59:59')).toBe(id);
+    expect(await find('10T00:00:00')).toBeUndefined();
+    await expect(scheduleShow(db, { day: '2027-02-09', questionSetId })).rejects.toMatchObject({
+      cause: { constraint: 'games_one_show_a_night' },
+    });
+  });
+
+  it('pays players who left before the game closed, once', async () => {
+    const { playerId, playId } = await begin();
+    await answerQuestion(db, { playId, playerId, position: 0, choice: RIGHT }, at(2));
+    await finishClosedPlays(db, at(100));
+    expect(await getStarBalance(db, playerId)).toBe(0); // still open
+
+    expect(await finishClosedPlays(db, closesAt)).toBeGreaterThan(0);
+    expect(await finishClosedPlays(db, closesAt)).toBe(0);
+    expect(await getStarBalance(db, playerId)).toBe(15);
+    const [play] = await db.select().from(plays).where(eq(plays.id, playId));
+    expect(play?.finishedAt).toEqual(closesAt);
   });
 
   it("refuses to answer in another player's game", async () => {
