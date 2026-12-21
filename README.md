@@ -44,6 +44,17 @@ pnpm dev              # run the API with reload
 
 To fix a question, change its row and import the sheet again. Reviewed questions don't change, and a new wording counts as a new question.
 
+## Planning quizzes
+
+```bash
+pnpm -s schedule                              # what is planned, and how many questions are left
+pnpm -s schedule show 2027-02-12 2027-02-13   # one show for each date, 9 PM to midnight
+pnpm -s schedule show 2027-02-09 --ramadan    # opens at 10:30 PM
+pnpm -s schedule practice cricket             # a practice pack, open straight away
+```
+
+A show takes 10 reviewed questions and a practice pack takes 7 on one topic. Each question is used only once.
+
 ## Status
 
 Phase P0 (repo foundation) is complete and tagged `v0.0.0`: scaffold (P0.1), lint and format (P0.2), tests (P0.3), CI (P0.4), local services (P0.5), config (P0.6), HTTP server (P0.7), database migrations (P0.8) and the stack ADR (P0.9).

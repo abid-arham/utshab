@@ -5,7 +5,7 @@ import { createQuestionSet } from '../questions/questions.js';
 
 export type Topic = (typeof questionTopic.enumValues)[number];
 
-const PACK_SIZE = 7;
+export const PACK_SIZE = 7;
 
 /** Publishes a practice pack. It stays open, and each player can play it once. */
 export async function createPracticePack(

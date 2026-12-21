@@ -12,6 +12,7 @@
     "db:migrate": "tsx --env-file-if-exists=../../.env src/migrate.ts",
     "channel:post": "tsx --env-file-if-exists=../../.env src/channel-post.ts",
     "questions:import": "tsx --env-file-if-exists=../../.env src/import-questions.ts",
+    "schedule": "tsx --env-file-if-exists=../../.env src/schedule.ts",
     "test": "vitest run --project unit",
     "test:integration": "vitest run --project integration",
     "test:coverage": "vitest run --project unit --coverage",
