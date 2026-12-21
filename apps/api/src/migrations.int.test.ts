@@ -40,7 +40,13 @@ describe('database migrations', () => {
     expect(await publicTables()).toEqual([]);
     await runMigrations(pool);
     expect(await appliedCount()).toBe(total);
-    expect(await publicTables()).toEqual(['districts', 'players']);
+    expect(await publicTables()).toEqual([
+      'districts',
+      'players',
+      'question_set_items',
+      'question_sets',
+      'questions',
+    ]);
   });
 
   it('is a no-op when run again on an already-migrated database', async () => {
