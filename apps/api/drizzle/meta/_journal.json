@@ -15,6 +15,13 @@
       "when": 1797834049142,
       "tag": "0001_players",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797834482869,
+      "tag": "0002_questions",
+      "breakpoints": true
     }
   ]
 }
