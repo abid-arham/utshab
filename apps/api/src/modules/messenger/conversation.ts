@@ -9,12 +9,45 @@ import type { InboundEvent } from './events.js';
 /** Bangla digits, e.g. ৩০০. */
 const bn = (n: number) => n.toLocaleString('bn-BD');
 
+/** What a player can type, in Bangla or English, and the button payload it stands for. */
+const KEYWORDS: Record<string, string> = {
+  মেনু: 'menu',
+  menu: 'menu',
+  স্টার: 'stars',
+  star: 'stars',
+  stars: 'stars',
+  সাহায্য: 'help',
+  help: 'help',
+};
+
+const MENU_BUTTONS = [
+  { title: 'আমার ⭐', payload: 'stars' },
+  { title: 'সাহায্য', payload: 'help' },
+];
+
 /** Decides the one reply to a message or tap. Every message gets one, as Meta requires. */
 export async function respond(db: Db, event: InboundEvent): Promise<OutboundMessage> {
   const player = await getOrCreatePlayer(db, event.senderId);
   if (player.districtId === null) return onboard(db, player, event.payload);
-  return menu(db, player);
+
+  const typed = event.text?.normalize('NFC').trim().toLowerCase() ?? '';
+  const command = event.payload ?? KEYWORDS[typed];
+  if (command === 'stars') return stars(db, player);
+  if (command === 'help') return HELP;
+  return MENU;
 }
+
+const MENU: OutboundMessage = { text: 'কী করতে চান?', buttons: MENU_BUTTONS };
+
+const HELP: OutboundMessage = {
+  text: [
+    'রোজ রাত ৯টা থেকে ১২টা: ১০টি প্রশ্নের কুইজ।',
+    'সঠিক উত্তরে ১০ ⭐, আর দ্রুত উত্তর দিলে আরও ৫ ⭐ পর্যন্ত।',
+    '',
+    'লিখে পাঠাতে পারেন: মেনু, স্টার, সাহায্য।',
+  ].join('\n'),
+  buttons: MENU_BUTTONS,
+};
 
 /** Welcome, then division, then district: the 64 districts don't fit in 13 buttons. */
 async function onboard(
@@ -31,9 +64,8 @@ async function onboard(
       await updatePlayer(tx, player.id, { districtId: district.id });
       return giveWelcomeBonus(tx, player.id);
     });
-    const next = await menu(db, player);
     const gift = joined ? ` উপহার হিসেবে ${bn(WELCOME_STARS)} ⭐ পেলেন!` : '';
-    return { ...next, text: `আপনার জেলা ${district.name}।${gift}\n\n${next.text}` };
+    return { ...MENU, text: `আপনার জেলা ${district.name}।${gift}\n\n${MENU.text}` };
   }
 
   const inDivision = step === 'division' ? all.filter((d) => d.division === value) : [];
@@ -52,6 +84,7 @@ async function onboard(
   };
 }
 
-async function menu(db: Db, player: Player): Promise<OutboundMessage> {
-  return { text: `আপনার মোট ⭐: ${bn(await getStarBalance(db, player.id))}` };
+async function stars(db: Db, player: Player): Promise<OutboundMessage> {
+  const balance = await getStarBalance(db, player.id);
+  return { text: `আপনার মোট ⭐: ${bn(balance)}`, buttons: MENU_BUTTONS };
 }

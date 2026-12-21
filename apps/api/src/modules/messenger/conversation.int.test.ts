@@ -43,6 +43,9 @@ describe('conversation', () => {
     await Promise.all([postgres.stop(), redis.stop(), meta.stop()]);
   });
 
+  const say = (senderId: string, text: string) =>
+    respond(db, { id: String(events++), senderId, sentAt: 0, text });
+
   /** What the bot replies when this person taps a button, or types when there is no payload. */
   const reply = (senderId: string, payload?: string) =>
     respond(db, {
@@ -112,7 +115,7 @@ describe('conversation', () => {
     expect(division.buttons).toHaveLength(13);
     const joined = await press(division, 'গাজীপুর');
     expect(joined.text).toContain('আপনার জেলা গাজীপুর। উপহার হিসেবে ৩০০ ⭐ পেলেন!');
-    expect(joined.text).toContain('আপনার মোট ⭐: ৩০০');
+    expect((await press(joined, 'আমার ⭐')).text).toBe('আপনার মোট ⭐: ৩০০');
 
     const player = await getOrCreatePlayer(db, '42');
     expect(player.districtId).toBe('gazipur');
@@ -137,8 +140,30 @@ describe('conversation', () => {
     expect(await getStarBalance(db, player.id)).toBe(300);
   });
 
-  it('greets a player who has joined with the menu', async () => {
-    await reply('back', 'district:sylhet');
-    expect((await reply('back')).text).toBe('আপনার মোট ⭐: ৩০০');
+  describe('keywords', () => {
+    beforeAll(() => reply('typist', 'district:sylhet'));
+
+    it.each([
+      ['মেনু', 'কী করতে চান?'],
+      ['স্টার', 'আপনার মোট ⭐: ৩০০'],
+      ['সাহায্য', 'সঠিক উত্তরে ১০ ⭐'],
+      // The same word typed with a separate mark, a capital letter or extra spaces.
+      ['সাহায্য'.normalize('NFD'), 'সঠিক উত্তরে ১০ ⭐'],
+      [' Stars ', 'আপনার মোট ⭐: ৩০০'],
+      ['যা খুশি', 'কী করতে চান?'],
+      ['constructor', 'কী করতে চান?'],
+      ['', 'কী করতে চান?'],
+    ])('answers "%s"', async (text, expected) => {
+      const { text: answer, buttons } = await say('typist', text);
+      expect(answer).toContain(expected);
+      expect(buttons?.map((b) => b.payload)).toEqual(['stars', 'help']);
+    });
+
+    it('shows the menu for a sticker or an old button', async () => {
+      expect((await respond(db, { id: 's', senderId: 'typist', sentAt: 0 })).text).toBe(
+        'কী করতে চান?',
+      );
+      expect((await reply('typist', 'district:dhaka')).text).toBe('কী করতে চান?');
+    });
   });
 });

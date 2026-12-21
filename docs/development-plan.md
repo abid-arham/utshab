@@ -97,7 +97,7 @@ Spike branches hold throwaway code. They merge only their findings, as `docs/spi
 | P3.4 | `feat/p3-outbound-client` | Messenger Send API client: text and quick replies (13 at most); retries with backoff | P0.6 | Contract tests against a recorded mock |
 | P3.6 | `feat/p3-onboarding` | "খেলব" → welcome → pick division, then district (quick replies) → 300 ⭐ → game menu | P2.1, P2.8, P3.4 | End-to-end test with a mocked Meta API |
 | P3.7 | `feat/p3-commands` | Keywords: মেনু, স্টার, সাহায্য (menu, stars, help); unknown text → menu, so every message gets a reply within 30 s | P3.6 | Tests for each keyword and for unknown text |
-| P3.8 | `feat/p3-24h-window` | Track each player's 24-hour reply window and block free-form sends outside it | P3.3 | Test: a send outside the window is refused |
+| P3.8 | `feat/p3-24h-window` | Track each player's 24-hour reply window and block free-form sends outside it. Build this with the first message the bot sends unprompted: until then it only replies, and Meta itself refuses late replies | P3.3 | Test: a send outside the window is refused |
 
 ## P4: quiz in chat
 | ID | Branch | Task | Depends on | Done when |
