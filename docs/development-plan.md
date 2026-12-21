@@ -134,9 +134,9 @@ Nothing in this phase sends a payment message in chat.
 ## P7: leaderboards and district league
 | ID | Branch | Task | Depends on | Done when |
 |---|---|---|---|---|
-| P7.1 | `feat/p7-redis-boards` | Daily, weekly and monthly national boards in Redis sorted sets, rebuilt from Postgres | P2.6 | Rebuild test |
-| P7.2 | `feat/p7-district-league` | District standings (average of each district's top-N players, so larger districts don't dominate) | P7.1 | Unit tests for the formula |
-| P7.3 | `feat/p7-rank-lookup` | Player's national and district rank for the result screen; hidden until the show closes | P7.1 | Test: no rank shown before midnight |
+| P7.1 | `feat/p7-redis-boards` | **Postponed.** Boards in Redis sorted sets. P7.2 reads Postgres directly: about 0.25 s for a week with 250,000 star entries. Add a cache when that is too slow | P2.6 | Rebuild test |
+| P7.2 | `feat/p7-district-league` | District standings for the week, Saturday to Friday: the total of each district's 10 best players, so larger districts don't dominate. Shown in chat; stars earned during a show appear after it closes | P2.4, P3.7 | Tests for the formula |
+| P7.3 | `feat/p7-rank-lookup` | Player's national and district rank for the result screen; hidden until the show closes | P7.2 | Test: no rank shown before midnight |
 | P7.4 | `feat/p7-channel-export` | Morning post text for the Channel (top 10, top districts) to copy and paste by hand | P7.2 | Snapshot test |
 
 ## P8: admin, content and analytics

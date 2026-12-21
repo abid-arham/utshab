@@ -4,7 +4,7 @@ import type { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createPool } from '../../db.js';
 import { runMigrations } from '../../migrations.js';
-import { answers, games, plays, questions } from '../../schema.js';
+import { answers, games, plays, questions, starLedger } from '../../schema.js';
 import { startPostgres, type TestPostgres } from '../../test/containers.js';
 import { getOrCreatePlayer } from '../players/players.js';
 import { createQuestionSet } from '../questions/questions.js';
@@ -254,6 +254,9 @@ describe('game engine', () => {
     expect(await getStarBalance(db, playerId)).toBe(15);
     const [play] = await db.select().from(plays).where(eq(plays.id, playId));
     expect(play?.finishedAt).toEqual(closesAt);
+    // Paid after midnight, but it counts for the night of the game.
+    const [entry] = await db.select().from(starLedger).where(eq(starLedger.playerId, playerId));
+    expect(entry?.createdAt).toEqual(new Date(closesAt.getTime() - 1));
   });
 
   it("refuses to answer in another player's game", async () => {
