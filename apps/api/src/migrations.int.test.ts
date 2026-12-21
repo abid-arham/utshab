@@ -49,6 +49,7 @@ describe('database migrations', () => {
       'question_set_items',
       'question_sets',
       'questions',
+      'star_ledger',
     ]);
   });
 

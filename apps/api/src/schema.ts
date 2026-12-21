@@ -197,3 +197,30 @@ export const answers = pgTable(
     check('answers_time_valid', sql`${t.answeredAt} >= ${t.askedAt}`),
   ],
 );
+
+export const starReason = pgEnum('star_reason', ['welcome', 'game', 'correction']);
+
+/**
+ * Every star a player has gained or lost. The balance is the sum, and is stored
+ * nowhere else. A trigger, written by hand in the migration, refuses updates and
+ * deletes, so a mistake is fixed by adding a `correction`.
+ */
+export const starLedger = pgTable(
+  'star_ledger',
+  {
+    id: integer().primaryKey().generatedAlwaysAsIdentity(),
+    playerId: integer('player_id')
+      .notNull()
+      .references(() => players.id),
+    amount: integer().notNull(),
+    reason: starReason().notNull(),
+    /** What the stars were for, such as the play's ID. The same thing can't be awarded twice. */
+    ref: text().notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique().on(t.playerId, t.reason, t.ref),
+    check('star_ledger_amount_valid', sql`${t.amount} <> 0`),
+    check('star_ledger_ref_valid', sql`${t.ref} <> ''`),
+  ],
+);
