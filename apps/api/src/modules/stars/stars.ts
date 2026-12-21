@@ -17,7 +17,7 @@ export async function addStars(db: Db, entry: StarEntry): Promise<boolean> {
   return added.length > 0;
 }
 
-const WELCOME_STARS = 300;
+export const WELCOME_STARS = 300;
 
 /** Gives the joining bonus. Returns false when the player already had it. */
 export async function giveWelcomeBonus(db: Db, playerId: number): Promise<boolean> {

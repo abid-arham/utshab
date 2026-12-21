@@ -1,8 +1,13 @@
 import { createServer } from 'node:http';
+import { drizzle } from 'drizzle-orm/node-postgres';
 import { ConfigError, loadConfig, type Config } from './config.js';
 import { createPool, pingPostgres } from './db.js';
 import { createApp } from './http/app.js';
-import { registerWhatsappWebhook } from './modules/whatsapp/webhook.js';
+import { finishClosedPlays } from './modules/game/engine.js';
+import { createMessengerClient } from './modules/messenger/client.js';
+import { respond } from './modules/messenger/conversation.js';
+import { createInboundQueue, startInboundWorker } from './modules/messenger/inbound-queue.js';
+import { registerMessengerWebhook } from './modules/messenger/webhook.js';
 import { createLogger } from './logger.js';
 import { createRedis, pingRedis } from './redis.js';
 import { readPackageInfo } from './version.js';
@@ -33,6 +38,20 @@ redis.on('error', (err) => {
   logger.warn({ err }, 'redis connection error');
 });
 
+const db = drizzle(pool);
+const sendMessage = createMessengerClient({ pageToken: config.messengerPageToken });
+const inbound = createInboundQueue(config.redisUrl, logger);
+const worker = startInboundWorker(config.redisUrl, logger, async (event) => {
+  await sendMessage(event.senderId, await respond(db, event));
+});
+
+// Pay players who left a game unfinished, soon after it closes.
+const sweep = setInterval(() => {
+  finishClosedPlays(db).catch((err: unknown) => {
+    logger.error({ err }, 'could not finish closed plays');
+  });
+}, 60_000);
+
 const app = createApp({
   logger,
   version,
@@ -41,7 +60,11 @@ const app = createApp({
     redis: () => pingRedis(redis),
   },
   registerRoutes: (a) => {
-    registerWhatsappWebhook(a, config.whatsappVerifyToken);
+    registerMessengerWebhook(a, {
+      verifyToken: config.messengerVerifyToken,
+      appSecret: config.metaAppSecret,
+      onEvents: inbound.add,
+    });
   },
 });
 
@@ -77,6 +100,9 @@ async function shutdown(signal: NodeJS.Signals): Promise<void> {
       resolve();
     }),
   );
+  clearInterval(sweep);
+  // Let the events in progress finish before closing what they use.
+  await Promise.allSettled([worker.close(), inbound.close()]);
   await Promise.allSettled([pool.end(), redis.quit()]);
   process.exit(0);
 }
