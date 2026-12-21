@@ -125,3 +125,75 @@ export const questionSetItems = pgTable(
     index().on(t.questionId),
   ],
 );
+
+export const gameKind = pgEnum('game_kind', ['show', 'practice']);
+
+/** A question set that players can play during a window of time. */
+export const games = pgTable(
+  'games',
+  {
+    id: integer().primaryKey().generatedAlwaysAsIdentity(),
+    kind: gameKind().notNull(),
+    questionSetId: integer('question_set_id')
+      .notNull()
+      .references(() => questionSets.id),
+    opensAt: timestamp('opens_at', { withTimezone: true }).notNull(),
+    /** Null means it stays open, which only practice packs may do. */
+    closesAt: timestamp('closes_at', { withTimezone: true }),
+  },
+  (t) => [
+    check(
+      'games_window_valid',
+      sql`case when ${t.closesAt} is null then ${t.kind} = 'practice' else ${t.closesAt} > ${t.opensAt} end`,
+    ),
+  ],
+);
+
+/** One player's go at a game. There is only one, because a second go would know the answers. */
+export const plays = pgTable(
+  'plays',
+  {
+    id: integer().primaryKey().generatedAlwaysAsIdentity(),
+    gameId: integer('game_id')
+      .notNull()
+      .references(() => games.id),
+    playerId: integer('player_id')
+      .notNull()
+      .references(() => players.id),
+    startedAt: timestamp('started_at', { withTimezone: true }).notNull().defaultNow(),
+    finishedAt: timestamp('finished_at', { withTimezone: true }),
+  },
+  (t) => [
+    unique().on(t.playerId, t.gameId),
+    index().on(t.gameId),
+    check('plays_time_valid', sql`${t.finishedAt} >= ${t.startedAt}`),
+  ],
+);
+
+/** A row is added when a question is asked, and completed when it is answered. */
+export const answers = pgTable(
+  'answers',
+  {
+    playId: integer('play_id')
+      .notNull()
+      .references(() => plays.id),
+    /** Order in the play, from 0. */
+    position: smallint().notNull(),
+    questionId: integer('question_id')
+      .notNull()
+      .references(() => questions.id),
+    /** Both times come from the server, never from the player's device. */
+    askedAt: timestamp('asked_at', { withTimezone: true }).notNull().defaultNow(),
+    answeredAt: timestamp('answered_at', { withTimezone: true }),
+    /** Index into the question's own options, whatever order the player saw them in. */
+    choice: smallint(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.playId, t.position] }),
+    unique().on(t.playId, t.questionId),
+    index().on(t.questionId),
+    check('answers_choice_valid', sql`${t.choice} between 0 and 3`),
+    check('answers_answered_together', sql`(${t.answeredAt} is null) = (${t.choice} is null)`),
+    check('answers_time_valid', sql`${t.answeredAt} >= ${t.askedAt}`),
+  ],
+);
