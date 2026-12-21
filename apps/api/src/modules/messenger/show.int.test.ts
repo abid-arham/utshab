@@ -90,6 +90,15 @@ describe('nightly show in chat', () => {
     expect(await getStarBalance(db, id)).toBe(435);
   });
 
+  it('keeps the league as it was until the show closes', async () => {
+    const league = (now: Date) => send('ana', { text: 'লীগ' }, now);
+    // Ana earned 135 stars in the test above, at 21:00:06.
+    const during = await league(at('23:00:00'));
+    expect(during.text).toContain('এখনো কোনো জেলা ⭐ পায়নি।');
+    expect(during.text).toContain('আজকের কুইজের ⭐ রাত ১২টার পর যোগ হবে।');
+    expect((await league(midnight)).text).toContain('১. বগুড়া: ১৩৫ ⭐');
+  });
+
   it('says when the next show is while none is open', async () => {
     const menu = await join('early');
     expect((await press('early', menu, 'কুইজ খেলব', at('20:59:59'))).text).toBe(

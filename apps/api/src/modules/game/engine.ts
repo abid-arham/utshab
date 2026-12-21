@@ -236,8 +236,11 @@ async function advance(db: Db, play: Play, game: Game, now: Date): Promise<Step>
   if (play.finishedAt === null) {
     await db.update(plays).set({ finishedAt: now }).where(eq(plays.id, play.id));
     if (stars > 0) {
-      const { playerId } = play;
-      await addStars(db, { playerId, amount: stars, reason: 'game', ref: String(play.id) });
+      // A game that closed before the player finished is paid late, but counts for the night it closed.
+      const createdAt =
+        game.closesAt && game.closesAt <= now ? new Date(game.closesAt.getTime() - 1) : now;
+      const entry = { playerId: play.playerId, reason: 'game', ref: String(play.id) } as const;
+      await addStars(db, { ...entry, amount: stars, createdAt });
     }
   }
   return { kind: 'finished', playId: play.id, correct, total: set.length, stars };

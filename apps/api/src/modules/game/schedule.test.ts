@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dhakaDayStart, showWindow } from './schedule.js';
+import { dhakaDayStart, dhakaWeekStart, showWindow } from './schedule.js';
 
 describe('showWindow', () => {
   it('runs from 9 PM to midnight in Dhaka', () => {
@@ -24,5 +24,17 @@ describe('dhakaDayStart', () => {
     ['in the afternoon', '2027-01-11T09:00:00Z', '2027-01-10T18:00:00Z'],
   ])('finds the start of the day %s', (_case, now, start) => {
     expect(dhakaDayStart(new Date(now))).toEqual(new Date(start));
+  });
+});
+
+describe('dhakaWeekStart', () => {
+  // 2027-01-09 is a Saturday.
+  it.each([
+    ['on Saturday at midnight', '2027-01-09T00:00:00+06:00', '2027-01-09T00:00:00+06:00'],
+    ['just before that', '2027-01-08T23:59:59+06:00', '2027-01-02T00:00:00+06:00'],
+    ['on Sunday', '2027-01-10T12:00:00+06:00', '2027-01-09T00:00:00+06:00'],
+    ['on Friday night', '2027-01-15T23:59:59+06:00', '2027-01-09T00:00:00+06:00'],
+  ])('finds the start of the week %s', (_case, now, start) => {
+    expect(dhakaWeekStart(new Date(now))).toEqual(new Date(start));
   });
 });

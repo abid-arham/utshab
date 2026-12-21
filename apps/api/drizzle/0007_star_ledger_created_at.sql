@@ -1,0 +1,1 @@
+CREATE INDEX "star_ledger_created_at_index" ON "star_ledger" USING btree ("created_at");

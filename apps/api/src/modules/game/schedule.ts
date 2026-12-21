@@ -12,6 +12,13 @@ export function dhakaDayStart(now: Date): Date {
   return new Date(`${day}T00:00:00${DHAKA}`);
 }
 
+/** Midnight in Dhaka at the start of Saturday, so that the week ends with Friday's show. */
+export function dhakaWeekStart(now: Date): Date {
+  const day = dhakaDayStart(now).getTime();
+  const daysSinceSaturday = (new Date(day + DHAKA_MS).getUTCDay() + 1) % 7;
+  return new Date(day - daysSinceSaturday * 24 * 60 * 60 * 1_000);
+}
+
 /** The nightly show runs from 9 PM to midnight in Dhaka, or from 10:30 PM in Ramadan, after Taraweeh. */
 export function showWindow(day: string, ramadan = false): { opensAt: Date; closesAt: Date } {
   return {

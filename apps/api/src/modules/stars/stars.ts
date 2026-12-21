@@ -2,10 +2,7 @@ import { eq, sum } from 'drizzle-orm';
 import type { Db } from '../../db.js';
 import { starLedger } from '../../schema.js';
 
-export type StarEntry = Pick<
-  typeof starLedger.$inferSelect,
-  'playerId' | 'amount' | 'reason' | 'ref'
->;
+export type StarEntry = Omit<typeof starLedger.$inferInsert, 'id'>;
 
 /** Adds an entry. Returns false when this reason and ref were already recorded for the player. */
 export async function addStars(db: Db, entry: StarEntry): Promise<boolean> {

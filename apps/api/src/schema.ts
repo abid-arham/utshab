@@ -227,6 +227,7 @@ export const starLedger = pgTable(
   },
   (t) => [
     unique().on(t.playerId, t.reason, t.ref),
+    index().on(t.createdAt),
     check('star_ledger_amount_valid', sql`${t.amount} <> 0`),
     check('star_ledger_ref_valid', sql`${t.ref} <> ''`),
   ],

@@ -3,7 +3,8 @@ import type { Db } from '../../db.js';
 import { districts } from '../../schema.js';
 import { answerQuestion, resumePlay, startPlay, trialOver, type Step } from '../game/engine.js';
 import { findNextPacks, type Topic } from '../game/practice.js';
-import { findNextShowTime, findOpenShow } from '../game/schedule.js';
+import { dhakaWeekStart, findNextShowTime, findOpenShow } from '../game/schedule.js';
+import { getDistrictLeague } from '../leaderboard/district-league.js';
 import { getOrCreatePlayer, updatePlayer, type Player } from '../players/players.js';
 import { getStarBalance, giveWelcomeBonus, WELCOME_STARS } from '../stars/stars.js';
 import type { OutboundMessage } from './client.js';
@@ -23,6 +24,9 @@ const KEYWORDS = new Map([
   ['স্টার', 'stars'],
   ['star', 'stars'],
   ['stars', 'stars'],
+  ['লীগ', 'league'],
+  ['জেলা লীগ', 'league'],
+  ['league', 'league'],
   ['সাহায্য', 'help'],
   ['help', 'help'],
 ]);
@@ -31,6 +35,7 @@ const MENU_BUTTONS = [
   { title: 'কুইজ খেলব', payload: 'play' },
   { title: 'অনুশীলন', payload: 'practice' },
   { title: 'আমার ⭐', payload: 'stars' },
+  { title: 'জেলা লীগ', payload: 'league' },
   { title: 'সাহায্য', payload: 'help' },
 ];
 
@@ -62,6 +67,7 @@ export async function respond(
   const over = await trialOver(db, player.id);
   if (!over) {
     if (command === 'stars') return stars(db, player);
+    if (command === 'league') return league(db, player, now);
     if (command === 'help') return HELP;
     if (command === 'menu') return MENU;
     if (command === 'play') return playShow(db, player, now);
@@ -185,7 +191,7 @@ const HELP: OutboundMessage = {
     'রোজ রাতে ১০টি প্রশ্নের কুইজ। অনুশীলন করতে পারেন যেকোনো সময়, দিনে ৪ বার।',
     'সঠিক উত্তরে ১০ ⭐, আর দ্রুত উত্তর দিলে আরও ৫ ⭐ পর্যন্ত।',
     '',
-    'লিখে পাঠাতে পারেন: খেলব, অনুশীলন, মেনু, স্টার, সাহায্য।',
+    'লিখে পাঠাতে পারেন: খেলব, অনুশীলন, মেনু, স্টার, লীগ, সাহায্য।',
   ].join('\n'),
   buttons: MENU_BUTTONS,
 };
@@ -223,6 +229,26 @@ async function onboard(
       payload: `division:${division}`,
     })),
   };
+}
+
+/** This week's top districts and the player's own. During a show, it stands as it was before. */
+async function league(db: Db, player: Player, now: Date): Promise<OutboundMessage> {
+  const show = await findOpenShow(db, now);
+  const standings = await getDistrictLeague(db, dhakaWeekStart(now), show?.opensAt ?? now);
+  const own = standings.find((d) => d.districtId === player.districtId);
+  const lines = standings.slice(0, 5).map((d) => `${bn(d.rank)}. ${d.name}: ${bn(d.stars)} ⭐`);
+  const text = [
+    '🏆 জেলা লীগ, এই সপ্তাহ',
+    '',
+    ...(lines.length > 0 ? lines : ['এখনো কোনো জেলা ⭐ পায়নি।']),
+    '',
+    own
+      ? `আপনার জেলা ${own.name} আছে ${bn(own.rank)} নম্বরে।`
+      : 'আপনার জেলা এখনো তালিকায় নেই। খেলে জেলাকে এগিয়ে নিন!',
+    'প্রতি জেলার সেরা ১০ জনের ⭐ যোগ হয়।',
+    ...(show ? ['আজকের কুইজের ⭐ রাত ১২টার পর যোগ হবে।'] : []),
+  ];
+  return { text: text.join('\n'), buttons: MENU_BUTTONS };
 }
 
 async function stars(db: Db, player: Player): Promise<OutboundMessage> {
