@@ -19,10 +19,30 @@ You need Node 24 (see `.nvmrc`), pnpm 11 and Docker.
 pnpm install          # also installs the pre-commit hook
 cp .env.example .env  # local settings; never commit .env
 pnpm services:up      # Postgres 17 on 127.0.0.1:5433, Redis 8 on 127.0.0.1:6380
+pnpm db:migrate       # create or update the tables
 pnpm dev              # run the API with reload
 ```
 
 `pnpm services:down` stops the services and keeps their data. To wipe it, run `docker compose down -v`. Ports can be changed in `.env`.
+
+## Adding questions
+
+1. In Google Sheets, use File > Import to open [docs/questions-template.tsv](docs/questions-template.tsv), and add one question to each row.
+2. Use File > Download > Tab-separated values (.tsv).
+3. Run `pnpm -s questions:import <file.tsv>`. It saves the good rows and lists what is wrong with the others.
+
+| Column                 | What to write                                                                                                                               |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `question`             | The question in Bangla, typed in Unicode (such as Avro), not Bijoy                                                                          |
+| `option1` to `option4` | Four different answers of at most 20 characters each                                                                                        |
+| `answer`               | The number of the right option, 1 to 4                                                                                                      |
+| `topic`                | `general`, `bangladesh`, `cricket`, `islam`, `job_exam`, `literature` or `science`                                                          |
+| `difficulty`           | 1 (easy), 2 or 3 (hard)                                                                                                                     |
+| `source`               | A link to where you checked the answer                                                                                                      |
+| `district`             | Optional: the English name of the district it is about, such as `bogura` or `coxs-bazar`                                                    |
+| `status`               | `reviewed` once a second person has checked it; otherwise `draft` or empty. Questions about Islam stay drafts until a scholar approves them |
+
+To fix a question, change its row and import the sheet again. Reviewed questions don't change, and a new wording counts as a new question.
 
 ## Status
 
