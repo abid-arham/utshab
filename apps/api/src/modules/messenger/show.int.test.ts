@@ -81,13 +81,25 @@ describe('nightly show in chat', () => {
     let message = await press('ana', second, 'ভুল ক', at('21:00:06'));
     expect(message.text).toMatch(/^❌ সঠিক উত্তর: ঠিক\n\nপ্রশ্ন ৩\/১০/);
     for (let i = 2; i < 10; i++) message = await press('ana', message, 'ঠিক', at('21:00:06'));
-    expect(message.text).toBe('✅ সঠিক!\n\nফলাফল: ১০টির মধ্যে ৯টি সঠিক। ১৩৫ ⭐ পেলেন।');
+    expect(message.text).toBe(
+      '✅ সঠিক!\n\nফলাফল: ১০টির মধ্যে ৯টি সঠিক। ১৩৫ ⭐ পেলেন।\nআপনি কত নম্বরে আছেন, দেখা যাবে রাত ১২টার পর।',
+    );
 
     const { id } = await getOrCreatePlayer(db, 'ana');
     expect(await getStarBalance(db, id)).toBe(300 + 135);
     const replay = await press('ana', message, 'কুইজ খেলব', at('21:10:00'));
     expect(replay.text).toMatch(/^আজকের কুইজ আপনি খেলে ফেলেছেন।\n\nফলাফল: ১০টির মধ্যে ৯টি/);
     expect(await getStarBalance(db, id)).toBe(435);
+
+    // No rank until the show closes, wherever the player looks.
+    const stars = (now: Date) => send('ana', { text: 'স্টার' }, now);
+    for (const { text } of [message, replay, await stars(new Date(midnight.getTime() - 1))]) {
+      expect(text).toContain('রাত ১২টার পর');
+      expect(text).not.toContain('সারা দেশে');
+    }
+    expect((await stars(midnight)).text).toBe(
+      'আপনার মোট ⭐: ৪৩৫\nএই সপ্তাহে আপনি সারা দেশে ১ নম্বরে, নিজের জেলায় ১ নম্বরে।',
+    );
   });
 
   it('keeps the league as it was until the show closes', async () => {
@@ -116,7 +128,9 @@ describe('nightly show in chat', () => {
     const first = await press('late', await join('late'), 'কুইজ খেলব', at('23:59:50'));
     const second = await press('late', first, 'ঠিক', at('23:59:55'));
     const end = await press('late', second, 'ঠিক', midnight);
-    expect(end.text).toBe('ফলাফল: ১০টির মধ্যে ১টি সঠিক। ১৫ ⭐ পেলেন।');
+    expect(end.text).toBe(
+      'ফলাফল: ১০টির মধ্যে ১টি সঠিক। ১৫ ⭐ পেলেন।\nএই সপ্তাহে আপনি সারা দেশে ২ নম্বরে, নিজের জেলায় ২ নম্বরে।',
+    );
   });
 
   it("answers someone else's button with the menu", async () => {

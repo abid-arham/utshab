@@ -103,7 +103,7 @@ describe('practice packs in chat', () => {
     const waiting = await send('menu', tomorrow);
     expect(waiting.text).toMatch(/^প্রশ্ন ১\/৭/);
     const end = await playThrough(waiting, tomorrow);
-    expect(end.text).toMatch(/ফলাফল: ৭টির মধ্যে ৭টি সঠিক।.*\n\nআপনার ফ্রি খেলা শেষ।/);
+    expect(end.text).toMatch(/ফলাফল: ৭টির মধ্যে ৭টি সঠিক।.*\n.*নম্বরে।\n\nআপনার ফ্রি খেলা শেষ।/);
     expect(end.buttons).toBeUndefined();
     for (const tap of ['play', 'practice', 'practice:science', 'menu', 'stars', 'help', 'hi']) {
       expect(await send(tap, tomorrow)).toEqual(goodbye);

@@ -4,7 +4,7 @@ import { districts } from '../../schema.js';
 import { answerQuestion, resumePlay, startPlay, trialOver, type Step } from '../game/engine.js';
 import { findNextPacks, type Topic } from '../game/practice.js';
 import { dhakaWeekStart, findNextShowTime, findOpenShow } from '../game/schedule.js';
-import { getDistrictLeague } from '../leaderboard/district-league.js';
+import { getDistrictLeague, getPlayerRank } from '../leaderboard/leaderboard.js';
 import { getOrCreatePlayer, updatePlayer, type Player } from '../players/players.js';
 import { getStarBalance, giveWelcomeBonus, WELCOME_STARS } from '../stars/stars.js';
 import type { OutboundMessage } from './client.js';
@@ -66,7 +66,7 @@ export async function respond(
   // After the trial, the only thing left is to finish a game that has already started.
   const over = await trialOver(db, player.id);
   if (!over) {
-    if (command === 'stars') return stars(db, player);
+    if (command === 'stars') return stars(db, player, now);
     if (command === 'league') return league(db, player, now);
     if (command === 'help') return HELP;
     if (command === 'menu') return MENU;
@@ -98,12 +98,13 @@ async function continueGame(
     const answered = await answerQuestion(db, tapped, now);
     if (answered?.result) {
       const { correct, rightOption } = answered.result;
-      return showStep(answered.next, correct ? '✅ সঠিক!' : `❌ সঠিক উত্তর: ${rightOption}`);
+      const line = correct ? '✅ সঠিক!' : `❌ সঠিক উত্তর: ${rightOption}`;
+      return showStepWithRank(db, player, now, answered.next, line);
     }
     // The game closed before this answer: show how it ended.
     if (answered?.next.kind === 'finished') {
       const current = await resumePlay(db, player.id, now);
-      return showStep(current ?? answered.next);
+      return showStepWithRank(db, player, now, current ?? answered.next);
     }
   }
   // Typed text or an old button, perhaps in the middle of a game: ask the question again.
@@ -114,7 +115,9 @@ async function continueGame(
 async function playShow(db: Db, player: Player, now: Date): Promise<OutboundMessage> {
   const show = await findOpenShow(db, now);
   const step: Step = show ? await startPlay(db, show.id, player.id, now) : { kind: 'closed' };
-  if (step.kind === 'finished') return showStep(step, 'আজকের কুইজ আপনি খেলে ফেলেছেন।');
+  if (step.kind === 'finished') {
+    return showStepWithRank(db, player, now, step, 'আজকের কুইজ আপনি খেলে ফেলেছেন।');
+  }
   if (step.kind !== 'closed') return showStep(step);
   const next = await findNextShowTime(db, now);
   const when = next ? `পরের কুইজ: ${showTime(next)}।` : 'পরে আবার আসুন।';
@@ -141,6 +144,19 @@ async function practise(
       payload: `practice:${pack.topic}`,
     })),
   };
+}
+
+/** Like `showStep`, but a result also says where the player stands. */
+async function showStepWithRank(
+  db: Db,
+  player: Player,
+  now: Date,
+  step: Step,
+  line?: string,
+): Promise<OutboundMessage> {
+  const message = showStep(step, line);
+  if (step.kind !== 'finished') return message;
+  return { ...message, text: message.text + (await rankLine(db, player, now)) };
 }
 
 /** Turns a step of the game into a message, below an optional line such as "right!". */
@@ -231,14 +247,37 @@ async function onboard(
   };
 }
 
-/** This week's top districts and the player's own. During a show, it stands as it was before. */
+/**
+ * The week that the league and ranks show. A day's results are final at midnight,
+ * so Saturday still shows the week that ended with Friday's show.
+ */
+function boardWeek(now: Date) {
+  const day = 24 * 60 * 60 * 1_000;
+  const from = dhakaWeekStart(new Date(now.getTime() - day));
+  const isLastWeek = from < dhakaWeekStart(now);
+  return { from, to: new Date(from.getTime() + 7 * day), isLastWeek };
+}
+
+/** The player's place, on a new line. Hidden while a show is open, and empty if they have none. */
+async function rankLine(db: Db, player: Player, now: Date): Promise<string> {
+  if (await findOpenShow(db, now)) return '\nআপনি কত নম্বরে আছেন, দেখা যাবে রাত ১২টার পর।';
+  const { from, to, isLastWeek } = boardWeek(now);
+  const rank = await getPlayerRank(db, player.id, from, to);
+  if (!rank) return '';
+  const places = `সারা দেশে ${bn(rank.national)} নম্বরে, নিজের জেলায় ${bn(rank.district)} নম্বরে`;
+  return isLastWeek ? `\nগত সপ্তাহে আপনি ছিলেন ${places}।` : `\nএই সপ্তাহে আপনি ${places}।`;
+}
+
+/** The week's top districts and the player's own. During a show, it stands as it was before. */
 async function league(db: Db, player: Player, now: Date): Promise<OutboundMessage> {
   const show = await findOpenShow(db, now);
-  const standings = await getDistrictLeague(db, dhakaWeekStart(now), show?.opensAt ?? now);
+  const { from, to, isLastWeek } = boardWeek(now);
+  const until = show && show.opensAt < to ? show.opensAt : to;
+  const standings = await getDistrictLeague(db, from, until);
   const own = standings.find((d) => d.districtId === player.districtId);
   const lines = standings.slice(0, 5).map((d) => `${bn(d.rank)}. ${d.name}: ${bn(d.stars)} ⭐`);
   const text = [
-    '🏆 জেলা লীগ, এই সপ্তাহ',
+    `🏆 জেলা লীগ, ${isLastWeek ? 'গত সপ্তাহ' : 'এই সপ্তাহ'}`,
     '',
     ...(lines.length > 0 ? lines : ['এখনো কোনো জেলা ⭐ পায়নি।']),
     '',
@@ -246,12 +285,13 @@ async function league(db: Db, player: Player, now: Date): Promise<OutboundMessag
       ? `আপনার জেলা ${own.name} আছে ${bn(own.rank)} নম্বরে।`
       : 'আপনার জেলা এখনো তালিকায় নেই। খেলে জেলাকে এগিয়ে নিন!',
     'প্রতি জেলার সেরা ১০ জনের ⭐ যোগ হয়।',
-    ...(show ? ['আজকের কুইজের ⭐ রাত ১২টার পর যোগ হবে।'] : []),
+    ...(show && !isLastWeek ? ['আজকের কুইজের ⭐ রাত ১২টার পর যোগ হবে।'] : []),
   ];
   return { text: text.join('\n'), buttons: MENU_BUTTONS };
 }
 
-async function stars(db: Db, player: Player): Promise<OutboundMessage> {
+async function stars(db: Db, player: Player, now: Date): Promise<OutboundMessage> {
   const balance = await getStarBalance(db, player.id);
-  return { text: `আপনার মোট ⭐: ${bn(balance)}`, buttons: MENU_BUTTONS };
+  const rank = await rankLine(db, player, now);
+  return { text: `আপনার মোট ⭐: ${bn(balance)}${rank}`, buttons: MENU_BUTTONS };
 }
