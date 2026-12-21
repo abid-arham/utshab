@@ -45,10 +45,13 @@ const worker = startInboundWorker(config.redisUrl, logger, async (event) => {
   await sendMessage(event.senderId, await respond(db, event));
 });
 
-// Pay players who left a game unfinished, soon after it closes.
+// Pay players who left a game unfinished, soon after it closes, and delete old messages.
 const sweep = setInterval(() => {
   finishClosedPlays(db).catch((err: unknown) => {
     logger.error({ err }, 'could not finish closed plays');
+  });
+  inbound.clean().catch((err: unknown) => {
+    logger.warn({ err }, 'could not clean the inbound queue');
   });
 }, 60_000);
 

@@ -6,7 +6,12 @@ import { answerQuestion, resumePlay, startPlay, trialOver, type Step } from '../
 import { findNextPacks, type Topic } from '../game/practice.js';
 import { findNextShowTime, findOpenShow } from '../game/schedule.js';
 import { boardWeek, getCurrentLeague, getPlayerRank } from '../leaderboard/leaderboard.js';
-import { getOrCreatePlayer, updatePlayer, type Player } from '../players/players.js';
+import {
+  anonymisePlayer,
+  getOrCreatePlayer,
+  updatePlayer,
+  type Player,
+} from '../players/players.js';
 import { getStarBalance, giveWelcomeBonus, WELCOME_STARS } from '../stars/stars.js';
 import type { OutboundMessage } from './client.js';
 import type { InboundEvent } from './events.js';
@@ -27,6 +32,10 @@ const KEYWORDS = new Map([
   ['league', 'league'],
   ['সাহায্য', 'help'],
   ['help', 'help'],
+  ['গোপনীয়তা'.normalize('NFC'), 'privacy'],
+  ['privacy', 'privacy'],
+  ['মুছে দিন', 'delete'],
+  ['delete', 'delete'],
 ]);
 
 const MENU_BUTTONS = [
@@ -57,10 +66,17 @@ export async function respond(
   now = new Date(),
 ): Promise<OutboundMessage> {
   const player = await getOrCreatePlayer(db, event.senderId);
-  if (player.districtId === null) return onboard(db, player, event.payload);
-
   const typed = event.text?.normalize('NFC').trim().toLowerCase() ?? '';
   const command = event.payload ?? KEYWORDS.get(typed);
+  // These always work, even before joining and after the trial.
+  if (command === 'privacy') return PRIVACY;
+  if (command === 'delete') return CONFIRM_DELETE;
+  if (command === 'delete:yes') {
+    await anonymisePlayer(db, player.id);
+    return DELETED;
+  }
+  if (player.districtId === null) return onboard(db, player, event.payload, now);
+
   // After the trial, the only thing left is to finish a game that has already started.
   const over = await trialOver(db, player.id);
   if (!over) {
@@ -194,16 +210,46 @@ const HELP: OutboundMessage = {
     'রোজ রাতে ১০টি প্রশ্নের কুইজ। অনুশীলন করতে পারেন যেকোনো সময়, দিনে ৪ বার।',
     'সঠিক উত্তরে ১০ ⭐, আর দ্রুত উত্তর দিলে আরও ৫ ⭐ পর্যন্ত।',
     '',
-    'লিখে পাঠাতে পারেন: খেলব, অনুশীলন, মেনু, স্টার, লীগ, সাহায্য।',
+    'লিখে পাঠাতে পারেন: খেলব, অনুশীলন, মেনু, স্টার, লীগ, সাহায্য, গোপনীয়তা।',
   ].join('\n'),
   buttons: MENU_BUTTONS,
 };
 
-/** Welcome, then division, then district: the 64 districts don't fit in 13 buttons. */
+/** Says only what the code does. When we store or share something new, change this too. */
+const PRIVACY: OutboundMessage = {
+  text: [
+    '🔒 আপনার তথ্য',
+    '',
+    'আমরা রাখি: Facebook-এর দেওয়া একটি আইডি (আপনার নাম বা ফোন নম্বর নয়), আপনার জেলা, আর আপনার খেলা, উত্তর ও ⭐।',
+    'কেন রাখি: কুইজ চালাতে, ⭐ গুনতে আর জেলা লীগের হিসাব করতে।',
+    'আপনার পাঠানো মেসেজ আমাদের সার্ভার থেকে ৭ দিনের মধ্যে মুছে যায়, তবে Messenger-এ থেকে যায়।',
+    '',
+    'আপনার তথ্য মুছতে চাইলে লিখুন: মুছে দিন।',
+  ].join('\n'),
+  buttons: [
+    { title: 'আমার তথ্য মুছুন', payload: 'delete' },
+    { title: 'মেনু', payload: 'menu' },
+  ],
+};
+
+const CONFIRM_DELETE: OutboundMessage = {
+  text: 'আপনার আইডি মুছে যাবে, আর আপনার ⭐ ও খেলার হিসাব হারাবেন। এটা আর ফেরানো যাবে না। মুছে দেব?',
+  buttons: [
+    { title: 'হ্যাঁ, মুছে দিন', payload: 'delete:yes' },
+    { title: 'না', payload: 'menu' },
+  ],
+};
+
+const DELETED: OutboundMessage = {
+  text: 'আপনার আইডি মুছে দেওয়া হয়েছে। আগের খেলাগুলো আর আপনার সঙ্গে যুক্ত নয়। আবার খেলতে চাইলে যেকোনো কিছু লিখে পাঠান।',
+};
+
+/** Welcome and consent, then division, then district: the 64 districts don't fit in 13 buttons. */
 async function onboard(
   db: Db,
   player: Player,
   payload: string | undefined,
+  now: Date,
 ): Promise<OutboundMessage> {
   const [step, value] = payload?.split(':') ?? [];
   const all = await db.select().from(districts).orderBy(asc(districts.name));
@@ -211,7 +257,7 @@ async function onboard(
   const district = step === 'district' ? all.find((d) => d.id === value) : undefined;
   if (district) {
     const joined = await db.transaction(async (tx) => {
-      await updatePlayer(tx, player.id, { districtId: district.id });
+      await updatePlayer(tx, player.id, { districtId: district.id, privacyAcceptedAt: now });
       return giveWelcomeBonus(tx, player.id);
     });
     const gift = joined ? ` উপহার হিসেবে ${bn(WELCOME_STARS)} ⭐ পেলেন!` : '';
@@ -226,7 +272,7 @@ async function onboard(
     };
   }
   return {
-    text: 'উৎসবে স্বাগতম! কুইজ খেলুন, ⭐ জিতুন, আর আপনার জেলাকে এগিয়ে নিন।\n\nশুরু করতে আপনার বিভাগ বেছে নিন।',
+    text: 'উৎসবে স্বাগতম! কুইজ খেলুন, ⭐ জিতুন, আর আপনার জেলাকে এগিয়ে নিন।\n\nআপনার জেলা, উত্তর ও ⭐ আমরা সংরক্ষণ করব। বিস্তারিত জানতে লিখুন: গোপনীয়তা।\n\nরাজি থাকলে শুরু করতে আপনার বিভাগ বেছে নিন।',
     buttons: [...new Set(all.map((d) => d.division))].map((division) => ({
       title: division,
       payload: `division:${division}`,

@@ -1,4 +1,5 @@
 import { createHmac } from 'node:crypto';
+import { Queue } from 'bullmq';
 import request from 'supertest';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../../http/app.js';
@@ -86,6 +87,35 @@ describe('inbound queue', () => {
     await vi.waitFor(() => {
       expect(handled).toHaveBeenCalledTimes(2);
     }, 10_000);
+  });
+
+  it('deletes events once they are too old to keep', async () => {
+    const jobs = new Queue('messenger-inbound', { connection: { url: redis.url } });
+    worker = startInboundWorker(redis.url, logger, (event) =>
+      event.id === 'broken' ? Promise.reject(new Error('broken')) : Promise.resolve(),
+    );
+    await jobs.add('event', { id: 'fine' }, { jobId: 'fine' });
+    await jobs.add('event', { id: 'broken' }, { jobId: 'broken' });
+    await vi.waitFor(async () => {
+      expect(await (await jobs.getJob('fine'))?.getState()).toBe('completed');
+      expect(await (await jobs.getJob('broken'))?.getState()).toBe('failed');
+    }, 5_000);
+    const kept = async () => [!!(await jobs.getJob('fine')), !!(await jobs.getJob('broken'))];
+
+    const day = 24 * 60 * 60 * 1_000;
+    const clock = vi.spyOn(Date, 'now');
+    const start = Date.now();
+    clock.mockReturnValue(start + 0.9 * day);
+    await queue.clean();
+    expect(await kept()).toEqual([true, true]);
+    clock.mockReturnValue(start + 1.1 * day);
+    await queue.clean();
+    expect(await kept()).toEqual([false, true]);
+    clock.mockReturnValue(start + 6.1 * day);
+    await queue.clean();
+    expect(await kept()).toEqual([false, false]);
+    clock.mockRestore();
+    await jobs.close();
   });
 
   it('answers 500 when Redis is down, so that Meta sends the event again', async () => {

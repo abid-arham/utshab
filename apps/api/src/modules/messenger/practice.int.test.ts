@@ -108,6 +108,8 @@ describe('practice packs in chat', () => {
     for (const tap of ['play', 'practice', 'practice:science', 'menu', 'stars', 'help', 'hi']) {
       expect(await send(tap, tomorrow)).toEqual(goodbye);
     }
+    // Privacy still works.
+    expect((await send('delete', tomorrow)).text).toContain('মুছে দেব?');
   });
 
   it('never mentions payment or links to the website', async () => {

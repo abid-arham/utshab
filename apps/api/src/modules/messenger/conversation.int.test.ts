@@ -1,4 +1,5 @@
 import { createHmac } from 'node:crypto';
+import { eq } from 'drizzle-orm';
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import type { Pool } from 'pg';
 import request from 'supertest';
@@ -7,6 +8,7 @@ import { createPool } from '../../db.js';
 import { createApp } from '../../http/app.js';
 import { createLogger } from '../../logger.js';
 import { runMigrations } from '../../migrations.js';
+import { players } from '../../schema.js';
 import {
   startPostgres,
   startRedis,
@@ -138,6 +140,35 @@ describe('conversation', () => {
     const player = await getOrCreatePlayer(db, 'eager');
     expect(player.districtId).toBe('bogura');
     expect(await getStarBalance(db, player.id)).toBe(300);
+  });
+
+  describe('privacy', () => {
+    it('asks for consent before joining, and records when it was given', async () => {
+      expect((await reply('private')).text).toContain('রাজি থাকলে');
+      expect((await getOrCreatePlayer(db, 'private')).privacyAcceptedAt).toBeNull();
+      expect((await say('private', 'গোপনীয়তা')).text).toContain('আমরা রাখি');
+      await reply('private', 'district:bogura');
+      expect((await getOrCreatePlayer(db, 'private')).privacyAcceptedAt).toBeInstanceOf(Date);
+    });
+
+    it('forgets who the player was after they confirm, and keeps their stars', async () => {
+      await reply('leaver', 'district:bogura');
+      const before = await getOrCreatePlayer(db, 'leaver');
+      const asked = await say('leaver', 'মুছে দিন');
+      expect(asked.buttons?.map((b) => b.payload)).toEqual(['delete:yes', 'menu']);
+      expect(await getOrCreatePlayer(db, 'leaver')).toEqual(before); // nothing happens yet
+
+      expect((await reply('leaver', 'delete:yes')).text).toContain('মুছে দেওয়া হয়েছে');
+      const [after] = await db.select().from(players).where(eq(players.id, before.id));
+      expect(after).toMatchObject({ districtId: 'bogura', displayName: null });
+      expect(JSON.stringify(after)).not.toContain('leaver');
+      expect(after?.privacyAcceptedAt).toBeNull();
+      expect(await getStarBalance(db, before.id)).toBe(300);
+
+      // Writing again starts from the beginning, as someone new.
+      expect((await reply('leaver')).text).toContain('স্বাগতম');
+      expect((await getOrCreatePlayer(db, 'leaver')).id).not.toBe(before.id);
+    });
   });
 
   describe('keywords', () => {
