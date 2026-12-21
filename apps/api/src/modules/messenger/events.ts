@@ -6,7 +6,7 @@ export interface InboundEvent {
   id: string;
   /** The player's Messenger ID. */
   senderId: string;
-  /** When the player sent it, in milliseconds since 1970. */
+  /** When the player sent it, according to Meta, in milliseconds since 1970. */
   sentAt: number;
   /** Set when the player tapped a button. */
   payload?: string;
