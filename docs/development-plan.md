@@ -146,7 +146,7 @@ Nothing in this phase sends a payment message in chat.
 | P8.1 | `feat/p8-admin-auth` | Admin login (email + TOTP), roles: admin, editor | P0.7, P8.0 | Auth tests |
 | P8.2 | `feat/p8-sheets-import` | Import questions from a Google Sheet saved as TSV (`pnpm -s questions:import`); convert Bangla to Unicode NFC; validate fields, the source link and the 20-character limit on options; check for duplicates | P2.2 | Bad rows reported, good rows imported |
 | P8.3 | `feat/p8-question-review` | Review queue: draft → reviewed, then scheduled by adding it to a question set; religious questions need a scholar's approval | P8.1, P8.2 | State tests |
-| P8.4 | `feat/p8-show-scheduler-ui` | Pick 10 questions per night, with a warning when the 4-week buffer runs low | P8.3, P2.7 | Manual QA + tests |
+| P8.4 | `feat/p8-show-scheduler-ui` | Pick 10 questions per night, with a warning when the 4-week buffer runs low. Until then, `pnpm -s schedule` picks them and shows how many are left | P8.3, P2.7 | Manual QA + tests |
 | P8.5 | `feat/p8-report-question` | "এই প্রশ্নে ভুল আছে" ("this question has a mistake") from the result screen → admin queue | P4.5, P8.3 | End-to-end test |
 | P8.6 | `feat/p8-causes-admin` | Manage causes, meal cost, the pool view, mark meals delivered with a receipt upload | P6.1, P8.1 | Manual QA |
 | P8.7 | `feat/p8-analytics-events` | `events` table: join, game_start/finish, trial_end, subscribe, cancel, milestone | P2.6, P5.5 | Events emitted in tests |
