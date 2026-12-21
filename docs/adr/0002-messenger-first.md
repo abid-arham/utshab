@@ -1,6 +1,6 @@
 # ADR-002: Messenger is the first channel, and subscriptions are sold on our website
 
-- **Status:** accepted
+- **Status:** replaced by [ADR-003](0003-website-first.md)
 - **Date:** 21 Dec 2026
 
 ## Context

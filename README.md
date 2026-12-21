@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/abid-arham/utshab/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/abid-arham/utshab/actions/workflows/ci.yml)
 
-A nightly Bangla quiz played inside WhatsApp, where the stars you earn help fund shared meals for real causes. It costs ৳150 a month (দিনে মাত্র ৫ টাকা) through a bKash subscription.
+A nightly Bangla quiz played on our website, where the stars you earn help fund shared meals for real causes. It costs ৳150 a month (দিনে মাত্র ৫ টাকা) through a bKash subscription.
 
 ## Documents
 
