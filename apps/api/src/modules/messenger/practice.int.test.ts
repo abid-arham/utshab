@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import type { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -52,12 +53,12 @@ describe('practice packs in chat', () => {
   const titles = (message: OutboundMessage) => message.buttons?.map((b) => b.title);
 
   /** Answers every question correctly, and returns the last message. */
-  async function playThrough(first: OutboundMessage): Promise<OutboundMessage> {
+  async function playThrough(first: OutboundMessage, time = now): Promise<OutboundMessage> {
     let message = first;
     for (let i = 0; i < 7; i++) {
       const right = message.buttons?.find((b) => b.title === 'ঠিক');
       if (!right) throw new Error(`not a question: ${message.text}`);
-      message = await send(right.payload);
+      message = await send(right.payload, time);
     }
     return message;
   }
@@ -94,6 +95,24 @@ describe('practice packs in chat', () => {
     await addPack('general');
     expect((await send('practice:general')).text).toContain('কাল আবার আসুন!');
     expect((await send('practice:general', tomorrow)).text).toMatch(/^প্রশ্ন ১\/৭/);
+  });
+
+  it('ends the trial after the fifth game, and then only says goodbye', async () => {
+    const goodbye = { text: 'আপনার ফ্রি খেলা শেষ। খেলার জন্য ধন্যবাদ!' };
+    // The fifth pack is still going, so it can be finished.
+    const waiting = await send('menu', tomorrow);
+    expect(waiting.text).toMatch(/^প্রশ্ন ১\/৭/);
+    const end = await playThrough(waiting, tomorrow);
+    expect(end.text).toMatch(/ফলাফল: ৭টির মধ্যে ৭টি সঠিক।.*\n\nআপনার ফ্রি খেলা শেষ।/);
+    expect(end.buttons).toBeUndefined();
+    for (const tap of ['play', 'practice', 'practice:science', 'menu', 'stars', 'help', 'hi']) {
+      expect(await send(tap, tomorrow)).toEqual(goodbye);
+    }
+  });
+
+  it('never mentions payment or links to the website', async () => {
+    const source = await readFile(new URL('./conversation.ts', import.meta.url), 'utf8');
+    expect(source).not.toMatch(/৳|টাকা|বিকাশ|bkash|সাবস্ক্রাইব|সাবস্ক্রিপশন|পেমেন্ট|https?:|www\./i);
   });
 
   it('refuses a pack that does not have seven questions', async () => {

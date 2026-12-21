@@ -194,13 +194,26 @@ describe('game engine', () => {
     expect((await startPlay(db, started, playerId, at(2))).kind).toBe('question');
     const show = await scheduleShow(db, { day: '2027-01-10', questionSetId });
     expect((await startPlay(db, show, playerId, at(3))).kind).toBe('question');
+  });
 
-    // The count starts again at midnight.
-    const [tomorrow] = await db
+  it('gives each player five free games, even when they start at once', async () => {
+    const playerId = await newPlayer();
+    const packs = await Promise.all(Array.from({ length: 4 }, () => newGame()));
+    for (const id of packs) await startPlay(db, id, playerId, at(1));
+
+    // The next day, so only the trial can stop these.
+    const later = await db
       .insert(games)
-      .values({ kind: 'practice', questionSetId, opensAt })
+      .values(
+        Array.from({ length: 3 }, () => ({ kind: 'practice' as const, questionSetId, opensAt })),
+      )
       .returning();
-    expect((await startPlay(db, tomorrow?.id ?? 0, playerId, closesAt)).kind).toBe('question');
+    const steps = await Promise.all(later.map((g) => startPlay(db, g.id, playerId, closesAt)));
+    expect(steps.map((s) => s.kind).sort()).toEqual(['question', 'trial_over', 'trial_over']);
+
+    // A game that already started can still be finished.
+    const started = later[steps.findIndex((s) => s.kind === 'question')]?.id ?? 0;
+    expect((await startPlay(db, started, playerId, closesAt)).kind).toBe('question');
   });
 
   it('finds the show only while it is open, and allows one a night', async () => {

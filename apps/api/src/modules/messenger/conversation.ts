@@ -1,7 +1,7 @@
 import { asc } from 'drizzle-orm';
 import type { Db } from '../../db.js';
 import { districts } from '../../schema.js';
-import { answerQuestion, resumePlay, startPlay, type Step } from '../game/engine.js';
+import { answerQuestion, resumePlay, startPlay, trialOver, type Step } from '../game/engine.js';
 import { findNextPacks, type Topic } from '../game/practice.js';
 import { findNextShowTime, findOpenShow } from '../game/schedule.js';
 import { getOrCreatePlayer, updatePlayer, type Player } from '../players/players.js';
@@ -58,14 +58,34 @@ export async function respond(
 
   const typed = event.text?.normalize('NFC').trim().toLowerCase() ?? '';
   const command = event.payload ?? KEYWORDS.get(typed);
-  if (command === 'stars') return stars(db, player);
-  if (command === 'help') return HELP;
-  if (command === 'menu') return MENU;
-  if (command === 'play') return playShow(db, player, now);
-  if (command?.split(':')[0] === 'practice') {
-    return practise(db, player, command.split(':')[1], now);
+  // After the trial, the only thing left is to finish a game that has already started.
+  const over = await trialOver(db, player.id);
+  if (!over) {
+    if (command === 'stars') return stars(db, player);
+    if (command === 'help') return HELP;
+    if (command === 'menu') return MENU;
+    if (command === 'play') return playShow(db, player, now);
+    if (command?.split(':')[0] === 'practice') {
+      return practise(db, player, command.split(':')[1], now);
+    }
   }
+  const message = await continueGame(db, player, event, command, now);
+  if (!over) return message ?? MENU;
+  if (!message) return TRIAL_OVER;
+  // A result comes with the menu, which has nothing left to offer.
+  return message.buttons === MENU_BUTTONS
+    ? { text: `${message.text}\n\n${TRIAL_OVER.text}` }
+    : message;
+}
 
+/** Takes an answer, or repeats the waiting question. Returns null when no game is going on. */
+async function continueGame(
+  db: Db,
+  player: Player,
+  event: InboundEvent,
+  command: string | undefined,
+  now: Date,
+): Promise<OutboundMessage | null> {
   const [, playId, position, choice] = (ANSWER.exec(command ?? '') ?? []).map(Number);
   if (playId !== undefined && position !== undefined && choice !== undefined) {
     const tapped = { playId, playerId: player.id, position, choice };
@@ -82,7 +102,7 @@ export async function respond(
   }
   // Typed text or an old button, perhaps in the middle of a game: ask the question again.
   const current = await resumePlay(db, player.id, now);
-  return current ? showStep(current) : MENU;
+  return current && showStep(current);
 }
 
 async function playShow(db: Db, player: Player, now: Date): Promise<OutboundMessage> {
@@ -140,6 +160,7 @@ function showStep(step: Step, line?: string): OutboundMessage {
   if (step.kind === 'limit') {
     return { text: 'আজকের সব অনুশীলন খেলে ফেলেছেন। কাল আবার আসুন!', buttons: MENU_BUTTONS };
   }
+  if (step.kind === 'trial_over') return TRIAL_OVER;
   return MENU;
 }
 
@@ -155,6 +176,9 @@ function showTime(time: Date): string {
 }
 
 const MENU: OutboundMessage = { text: 'কী করতে চান?', buttons: MENU_BUTTONS };
+
+/** Meta wants a reply to every message, and ours never mention payment (ADR-002). */
+const TRIAL_OVER: OutboundMessage = { text: 'আপনার ফ্রি খেলা শেষ। খেলার জন্য ধন্যবাদ!' };
 
 const HELP: OutboundMessage = {
   text: [
