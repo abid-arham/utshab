@@ -21,6 +21,7 @@
     "db:generate": "pnpm --filter api db:generate",
     "db:migrate": "pnpm --filter api db:migrate",
     "channel:post": "pnpm --silent --filter api channel:post",
+    "questions:import": "pnpm --silent --filter api questions:import",
     "services:up": "docker compose up -d --wait",
     "services:down": "docker compose down",
     "services:logs": "docker compose logs -f"
