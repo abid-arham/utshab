@@ -6,6 +6,7 @@ const valid = {
   REDIS_URL: 'redis://127.0.0.1:6380',
   MESSENGER_VERIFY_TOKEN: 'test-verify-token',
   META_APP_SECRET: 'test-app-secret',
+  MESSENGER_PAGE_TOKEN: 'test-page-token',
 };
 
 function problemsFor(env: NodeJS.ProcessEnv): readonly string[] {
@@ -28,6 +29,7 @@ describe('loadConfig', () => {
       redisUrl: valid.REDIS_URL,
       messengerVerifyToken: valid.MESSENGER_VERIFY_TOKEN,
       metaAppSecret: valid.META_APP_SECRET,
+      messengerPageToken: valid.MESSENGER_PAGE_TOKEN,
     });
   });
 
@@ -63,6 +65,7 @@ describe('loadConfig', () => {
       'REDIS_URL is required',
       'MESSENGER_VERIFY_TOKEN is required',
       'META_APP_SECRET is required',
+      'MESSENGER_PAGE_TOKEN is required',
     ]);
   });
 

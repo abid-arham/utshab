@@ -95,7 +95,8 @@ describe('game engine', () => {
         { playId, playerId, position: i, choice },
         at(clock),
       );
-      expect(answered.result).toEqual({ correct: i < 7, rightOption: 'ঠিক' });
+      expect(answered?.result).toEqual({ correct: i < 7, rightOption: 'ঠিক' });
+      if (!answered) throw new Error('no such play');
       step = answered.next;
     }
     const finished = { kind: 'finished', playId, correct: 7, total: 10, stars: 7 * 14 };
@@ -122,7 +123,7 @@ describe('game engine', () => {
     const { playerId, playId } = await begin();
     const tap = (position: number, choice: number) =>
       answerQuestion(db, { playId, playerId, position, choice }, at(5));
-    const { next } = await tap(0, WRONG);
+    const next = (await tap(0, WRONG))?.next;
     expect(await tap(0, RIGHT)).toEqual({ result: null, next });
     expect(await tap(7, RIGHT)).toEqual({ result: null, next });
     expect(await tap(99, RIGHT)).toEqual({ result: null, next });
@@ -135,7 +136,7 @@ describe('game engine', () => {
         answerQuestion(db, { playId, playerId, position: 0, choice: RIGHT }, at(5)),
       ),
     );
-    expect(taps.filter((t) => t.result !== null)).toHaveLength(1);
+    expect(taps.filter((t) => t?.result)).toHaveLength(1);
     expect(question(await startPlay(db, gameId, playerId, at(6))).position).toBe(1);
   });
 
@@ -231,8 +232,8 @@ describe('game engine', () => {
   it("refuses to answer in another player's game", async () => {
     const { playId } = await begin();
     const playerId = await newPlayer();
-    await expect(
-      answerQuestion(db, { playId, playerId, position: 0, choice: RIGHT }, at(2)),
-    ).rejects.toThrow('no such play');
+    expect(
+      await answerQuestion(db, { playId, playerId, position: 0, choice: RIGHT }, at(2)),
+    ).toBeNull();
   });
 });

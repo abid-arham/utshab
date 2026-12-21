@@ -41,6 +41,7 @@ const schema = z.object({
   ),
   MESSENGER_VERIFY_TOKEN: z.preprocess(optional, z.string()),
   META_APP_SECRET: z.preprocess(optional, z.string()),
+  MESSENGER_PAGE_TOKEN: z.preprocess(optional, z.string()),
 });
 
 export type Config = Readonly<{
@@ -51,6 +52,7 @@ export type Config = Readonly<{
   redisUrl: string;
   messengerVerifyToken: string;
   metaAppSecret: string;
+  messengerPageToken: string;
 }>;
 
 /** Thrown when the environment is invalid. Lists variable names, never their values. */
@@ -85,5 +87,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     redisUrl: c.REDIS_URL,
     messengerVerifyToken: c.MESSENGER_VERIFY_TOKEN,
     metaAppSecret: c.META_APP_SECRET,
+    messengerPageToken: c.MESSENGER_PAGE_TOKEN,
   });
 }
