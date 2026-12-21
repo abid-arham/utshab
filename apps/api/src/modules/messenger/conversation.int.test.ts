@@ -156,7 +156,7 @@ describe('conversation', () => {
     ])('answers "%s"', async (text, expected) => {
       const { text: answer, buttons } = await say('typist', text);
       expect(answer).toContain(expected);
-      expect(buttons?.map((b) => b.payload)).toEqual(['stars', 'help']);
+      expect(buttons?.map((b) => b.payload)).toEqual(['play', 'stars', 'help']);
     });
 
     it('shows the menu for a sticker or an old button', async () => {

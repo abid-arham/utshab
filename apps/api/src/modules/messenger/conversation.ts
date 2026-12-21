@@ -1,6 +1,8 @@
 import { asc } from 'drizzle-orm';
 import type { Db } from '../../db.js';
 import { districts } from '../../schema.js';
+import { answerQuestion, resumePlay, startPlay, type Step } from '../game/engine.js';
+import { findNextShowTime, findOpenShow } from '../game/schedule.js';
 import { getOrCreatePlayer, updatePlayer, type Player } from '../players/players.js';
 import { getStarBalance, giveWelcomeBonus, WELCOME_STARS } from '../stars/stars.js';
 import type { OutboundMessage } from './client.js';
@@ -11,6 +13,8 @@ const bn = (n: number) => n.toLocaleString('bn-BD');
 
 /** What a player can type, in Bangla or English, and the button payload it stands for. */
 const KEYWORDS: Record<string, string> = {
+  খেলব: 'play',
+  play: 'play',
   মেনু: 'menu',
   menu: 'menu',
   স্টার: 'stars',
@@ -21,12 +25,20 @@ const KEYWORDS: Record<string, string> = {
 };
 
 const MENU_BUTTONS = [
+  { title: 'কুইজ খেলব', payload: 'play' },
   { title: 'আমার ⭐', payload: 'stars' },
   { title: 'সাহায্য', payload: 'help' },
 ];
 
+/** The payload of an answer button: play, position and choice. */
+const ANSWER = /^a:(\d{1,9}):(\d{1,3}):([0-3])$/;
+
 /** Decides the one reply to a message or tap. Every message gets one, as Meta requires. */
-export async function respond(db: Db, event: InboundEvent): Promise<OutboundMessage> {
+export async function respond(
+  db: Db,
+  event: InboundEvent,
+  now = new Date(),
+): Promise<OutboundMessage> {
   const player = await getOrCreatePlayer(db, event.senderId);
   if (player.districtId === null) return onboard(db, player, event.payload);
 
@@ -34,17 +46,80 @@ export async function respond(db: Db, event: InboundEvent): Promise<OutboundMess
   const command = event.payload ?? KEYWORDS[typed];
   if (command === 'stars') return stars(db, player);
   if (command === 'help') return HELP;
+  if (command === 'menu') return MENU;
+  if (command === 'play') return playShow(db, player, now);
+
+  const [, playId, position, choice] = (ANSWER.exec(command ?? '') ?? []).map(Number);
+  if (playId !== undefined && position !== undefined && choice !== undefined) {
+    const tapped = { playId, playerId: player.id, position, choice };
+    const answered = await answerQuestion(db, tapped, now);
+    if (answered?.result) {
+      const { correct, rightOption } = answered.result;
+      return showStep(answered.next, correct ? '✅ সঠিক!' : `❌ সঠিক উত্তর: ${rightOption}`);
+    }
+    // The game closed before this answer: show how it ended.
+    if (answered?.next.kind === 'finished') {
+      const current = await resumePlay(db, player.id, now);
+      return showStep(current ?? answered.next);
+    }
+  }
+  // Typed text or an old button, perhaps in the middle of a game: ask the question again.
+  const current = await resumePlay(db, player.id, now);
+  return current ? showStep(current) : MENU;
+}
+
+async function playShow(db: Db, player: Player, now: Date): Promise<OutboundMessage> {
+  const show = await findOpenShow(db, now);
+  const step: Step = show ? await startPlay(db, show.id, player.id, now) : { kind: 'closed' };
+  if (step.kind === 'finished') return showStep(step, 'আজকের কুইজ আপনি খেলে ফেলেছেন।');
+  if (step.kind !== 'closed') return showStep(step);
+  const next = await findNextShowTime(db, now);
+  const when = next ? `পরের কুইজ: ${showTime(next)}।` : 'পরে আবার আসুন।';
+  return { text: `এখন কুইজ চলছে না। ${when}`, buttons: MENU_BUTTONS };
+}
+
+/** Turns a step of the game into a message, below an optional line such as "right!". */
+function showStep(step: Step, line?: string): OutboundMessage {
+  const above = line ? `${line}\n\n` : '';
+  if (step.kind === 'question') {
+    const { playId, position, total, text, options } = step;
+    return {
+      text: `${above}প্রশ্ন ${bn(position + 1)}/${bn(total)}\n${text}`,
+      buttons: options.map(({ choice, label }) => ({
+        title: label,
+        payload: `a:${String(playId)}:${String(position)}:${String(choice)}`,
+      })),
+    };
+  }
+  if (step.kind === 'finished') {
+    const { correct, total, stars: earned } = step;
+    return {
+      text: `${above}ফলাফল: ${bn(total)}টির মধ্যে ${bn(correct)}টি সঠিক। ${bn(earned)} ⭐ পেলেন।`,
+      buttons: MENU_BUTTONS,
+    };
+  }
   return MENU;
+}
+
+/** Such as "৯ ফেব্রুয়ারি, রাত ১০:৩০". Shows are always at night. */
+function showTime(time: Date): string {
+  const format = (options: Intl.DateTimeFormatOptions) =>
+    new Intl.DateTimeFormat('bn-BD', { timeZone: 'Asia/Dhaka', ...options });
+  const clock = format({ hour: 'numeric', minute: '2-digit', hour12: true })
+    .formatToParts(time)
+    .filter((part) => part.type === 'hour' || part.type === 'minute')
+    .map((part) => part.value);
+  return `${format({ day: 'numeric', month: 'long' }).format(time)}, রাত ${clock.join(':')}`;
 }
 
 const MENU: OutboundMessage = { text: 'কী করতে চান?', buttons: MENU_BUTTONS };
 
 const HELP: OutboundMessage = {
   text: [
-    'রোজ রাত ৯টা থেকে ১২টা: ১০টি প্রশ্নের কুইজ।',
+    'রোজ রাতে ১০টি প্রশ্নের কুইজ।',
     'সঠিক উত্তরে ১০ ⭐, আর দ্রুত উত্তর দিলে আরও ৫ ⭐ পর্যন্ত।',
     '',
-    'লিখে পাঠাতে পারেন: মেনু, স্টার, সাহায্য।',
+    'লিখে পাঠাতে পারেন: খেলব, মেনু, স্টার, সাহায্য।',
   ].join('\n'),
   buttons: MENU_BUTTONS,
 };
