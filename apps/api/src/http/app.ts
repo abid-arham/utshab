@@ -48,7 +48,8 @@ function statusOf(err: unknown): number {
   return 500;
 }
 
-async function withTimeout(promise: Promise<void>, ms: number): Promise<void> {
+/** Rejects when `promise` takes longer than `ms`. It does not stop the work itself. */
+export async function withTimeout(promise: Promise<void>, ms: number): Promise<void> {
   let timer: NodeJS.Timeout | undefined;
   const timeout = new Promise<never>((_resolve, reject) => {
     timer = setTimeout(() => {

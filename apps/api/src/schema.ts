@@ -14,6 +14,7 @@ import {
   text,
   timestamp,
   unique,
+  uniqueIndex,
 } from 'drizzle-orm/pg-core';
 
 /** The 64 districts, seeded by the migration that creates the table. Names are in Bangla. */
@@ -104,6 +105,8 @@ export const questions = pgTable(
 export const questionSets = pgTable('question_sets', {
   id: integer().primaryKey().generatedAlwaysAsIdentity(),
   name: text().notNull(),
+  /** The theme of a practice pack. Shows mix topics, so they have none. */
+  topic: questionTopic(),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -142,6 +145,10 @@ export const games = pgTable(
     closesAt: timestamp('closes_at', { withTimezone: true }),
   },
   (t) => [
+    // Every show closes at midnight, so this allows one a night, whatever time it opens.
+    uniqueIndex('games_one_show_a_night')
+      .on(t.closesAt)
+      .where(sql`${t.kind} = 'show'`),
     check(
       'games_window_valid',
       sql`case when ${t.closesAt} is null then ${t.kind} = 'practice' else ${t.closesAt} > ${t.opensAt} end`,

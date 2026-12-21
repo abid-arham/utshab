@@ -51,7 +51,7 @@ describe('games, plays and answers', () => {
   async function addGame(change: Partial<typeof games.$inferInsert> = {}): Promise<number> {
     const [game] = await db
       .insert(games)
-      .values({ kind: 'show', questionSetId, opensAt, closesAt, ...change })
+      .values({ kind: 'practice', questionSetId, opensAt, closesAt, ...change })
       .returning();
     if (!game) throw new Error('no game');
     return game.id;
@@ -76,7 +76,7 @@ describe('games, plays and answers', () => {
   }
 
   it('keeps the window of a show as exact moments', async () => {
-    const id = await addGame();
+    const id = await addGame({ kind: 'show' });
     const [game] = await db.select().from(games).where(eq(games.id, id));
     expect(game).toMatchObject({ kind: 'show', opensAt, closesAt });
   });
@@ -86,7 +86,7 @@ describe('games, plays and answers', () => {
   });
 
   it.each<[string, Partial<typeof games.$inferInsert>]>([
-    ['a show with no closing time', { closesAt: null }],
+    ['a show with no closing time', { kind: 'show', closesAt: null }],
     ['a window that closes as it opens', { closesAt: opensAt }],
     ['a window that closes before it opens', { opensAt: closesAt, closesAt: opensAt }],
   ])('rejects %s', async (_case, change) => {
