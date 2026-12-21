@@ -6,7 +6,7 @@ import { runMigrations } from '../../migrations.js';
 import { starLedger } from '../../schema.js';
 import { startPostgres, type TestPostgres } from '../../test/containers.js';
 import { getOrCreatePlayer } from '../players/players.js';
-import { addStars, getStarBalance } from './stars.js';
+import { addStars, getStarBalance, giveWelcomeBonus } from './stars.js';
 
 describe('star ledger', () => {
   let postgres: TestPostgres;
@@ -47,6 +47,13 @@ describe('star ledger', () => {
     const added = await Promise.all(Array.from({ length: 10 }, () => addStars(db, award)));
     expect(added.filter(Boolean)).toHaveLength(1);
     expect(await getStarBalance(db, playerId)).toBe(50);
+  });
+
+  it('gives the welcome bonus once, however often the player joins', async () => {
+    const join = async () => giveWelcomeBonus(db, await newPlayer('joiner'));
+    expect((await Promise.all([join(), join(), join()])).filter(Boolean)).toHaveLength(1);
+    expect(await join()).toBe(false);
+    expect(await getStarBalance(db, await newPlayer('joiner'))).toBe(300);
   });
 
   it('rejects an entry of zero stars, a blank reference and an unknown player', async () => {
