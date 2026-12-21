@@ -41,8 +41,11 @@ describe('database migrations', () => {
     await runMigrations(pool);
     expect(await appliedCount()).toBe(total);
     expect(await publicTables()).toEqual([
+      'answers',
       'districts',
+      'games',
       'players',
+      'plays',
       'question_set_items',
       'question_sets',
       'questions',
