@@ -13,6 +13,9 @@ type Play = typeof plays.$inferSelect;
 /** Fair use: how many practice packs a player can start in one day, Dhaka time. */
 const PRACTICE_PACKS_A_DAY = 4;
 
+/** The free trial: shows and practice packs both count, from the moment they start. */
+const TRIAL_GAMES = 5;
+
 /** What the player should see next. */
 export type Step =
   | {
@@ -27,7 +30,9 @@ export type Step =
   | { kind: 'finished'; playId: number; correct: number; total: number; stars: number }
   | { kind: 'closed' }
   /** The player has started all of today's practice packs. */
-  | { kind: 'limit' };
+  | { kind: 'limit' }
+  /** The free trial is used up. */
+  | { kind: 'trial_over' };
 
 export interface Answered {
   /** Null when the answer did not count: an old button, or the game had closed. */
@@ -55,6 +60,7 @@ export async function startPlay(
     const mine = and(eq(plays.gameId, gameId), eq(plays.playerId, playerId));
     let [play] = await tx.select().from(plays).where(mine).for('update');
     if (!play) {
+      if (await trialOver(tx, playerId)) return { kind: 'trial_over' };
       if (game.kind === 'practice' && (await practiceLimitReached(tx, playerId, now))) {
         return { kind: 'limit' };
       }
@@ -158,6 +164,12 @@ export async function finishClosedPlays(db: Db, now = new Date()): Promise<numbe
     });
   }
   return left.length;
+}
+
+/** Whether the player has started all their free games. They can still finish those. */
+// ponytail: applies to everyone, as nobody can subscribe yet; P5.1 lets subscribers through here
+export async function trialOver(db: Db, playerId: number): Promise<boolean> {
+  return (await db.$count(plays, eq(plays.playerId, playerId))) >= TRIAL_GAMES;
 }
 
 async function practiceLimitReached(db: Db, playerId: number, now: Date): Promise<boolean> {
