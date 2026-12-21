@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { and, asc, eq, gte, isNull, lte } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, gte, isNull, lte, or } from 'drizzle-orm';
 import type { Db } from '../../db.js';
 import { answers, games, players, plays } from '../../schema.js';
 import { getSetQuestions, type Question } from '../questions/questions.js';
@@ -65,12 +65,33 @@ export async function startPlay(
   });
 }
 
-/** Records an answer and returns the next step. An answer to any but the current question is ignored. */
+/** The question this player is in the middle of, in whichever game is still open. */
+export async function resumePlay(db: Db, playerId: number, now = new Date()): Promise<Step | null> {
+  const [play] = await db
+    .select({ gameId: plays.gameId })
+    .from(plays)
+    .innerJoin(games, eq(games.id, plays.gameId))
+    .where(
+      and(
+        eq(plays.playerId, playerId),
+        isNull(plays.finishedAt),
+        or(isNull(games.closesAt), gt(games.closesAt, now)),
+      ),
+    )
+    .orderBy(desc(plays.id))
+    .limit(1);
+  return play ? startPlay(db, play.gameId, playerId, now) : null;
+}
+
+/**
+ * Records an answer and returns the next step. An answer to any but the current
+ * question is ignored. Returns null when the player has no such play.
+ */
 export async function answerQuestion(
   db: Db,
   answer: { playId: number; playerId: number; position: number; choice: number },
   now = new Date(),
-): Promise<Answered> {
+): Promise<Answered | null> {
   return db.transaction(async (tx) => {
     // Locking the play makes simultaneous taps wait their turn.
     const [row] = await tx
@@ -79,7 +100,7 @@ export async function answerQuestion(
       .innerJoin(games, eq(games.id, plays.gameId))
       .where(and(eq(plays.id, answer.playId), eq(plays.playerId, answer.playerId)))
       .for('update', { of: plays });
-    if (!row) throw new Error(`Player ${String(answer.playerId)} has no such play`);
+    if (!row) return null;
     const { play, game } = row;
 
     let result: Answered['result'] = null;
