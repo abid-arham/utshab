@@ -10,7 +10,11 @@ const app = createApp({
   version: 'test',
   readinessChecks: {},
   registerRoutes: (a) => {
-    registerMessengerWebhook(a, { verifyToken: 'right-token', appSecret: 'secret' });
+    registerMessengerWebhook(a, {
+      verifyToken: 'right-token',
+      appSecret: 'secret',
+      onEvents: () => Promise.resolve(),
+    });
   },
 });
 
