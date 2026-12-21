@@ -2,6 +2,7 @@ import { asc } from 'drizzle-orm';
 import type { Db } from '../../db.js';
 import { districts } from '../../schema.js';
 import { answerQuestion, resumePlay, startPlay, type Step } from '../game/engine.js';
+import { findNextPacks, type Topic } from '../game/practice.js';
 import { findNextShowTime, findOpenShow } from '../game/schedule.js';
 import { getOrCreatePlayer, updatePlayer, type Player } from '../players/players.js';
 import { getStarBalance, giveWelcomeBonus, WELCOME_STARS } from '../stars/stars.js';
@@ -12,23 +13,36 @@ import type { InboundEvent } from './events.js';
 const bn = (n: number) => n.toLocaleString('bn-BD');
 
 /** What a player can type, in Bangla or English, and the button payload it stands for. */
-const KEYWORDS: Record<string, string> = {
-  খেলব: 'play',
-  play: 'play',
-  মেনু: 'menu',
-  menu: 'menu',
-  স্টার: 'stars',
-  star: 'stars',
-  stars: 'stars',
-  সাহায্য: 'help',
-  help: 'help',
-};
+const KEYWORDS = new Map([
+  ['খেলব', 'play'],
+  ['play', 'play'],
+  ['অনুশীলন', 'practice'],
+  ['practice', 'practice'],
+  ['মেনু', 'menu'],
+  ['menu', 'menu'],
+  ['স্টার', 'stars'],
+  ['star', 'stars'],
+  ['stars', 'stars'],
+  ['সাহায্য', 'help'],
+  ['help', 'help'],
+]);
 
 const MENU_BUTTONS = [
   { title: 'কুইজ খেলব', payload: 'play' },
+  { title: 'অনুশীলন', payload: 'practice' },
   { title: 'আমার ⭐', payload: 'stars' },
   { title: 'সাহায্য', payload: 'help' },
 ];
+
+const TOPIC_NAMES: Record<Topic, string> = {
+  general: 'সাধারণ জ্ঞান',
+  bangladesh: 'বাংলাদেশ',
+  cricket: 'ক্রিকেট',
+  islam: 'ইসলাম',
+  job_exam: 'চাকরির প্রস্তুতি',
+  literature: 'সাহিত্য',
+  science: 'বিজ্ঞান',
+};
 
 /** The payload of an answer button: play, position and choice. */
 const ANSWER = /^a:(\d{1,9}):(\d{1,3}):([0-3])$/;
@@ -43,11 +57,14 @@ export async function respond(
   if (player.districtId === null) return onboard(db, player, event.payload);
 
   const typed = event.text?.normalize('NFC').trim().toLowerCase() ?? '';
-  const command = event.payload ?? KEYWORDS[typed];
+  const command = event.payload ?? KEYWORDS.get(typed);
   if (command === 'stars') return stars(db, player);
   if (command === 'help') return HELP;
   if (command === 'menu') return MENU;
   if (command === 'play') return playShow(db, player, now);
+  if (command?.split(':')[0] === 'practice') {
+    return practise(db, player, command.split(':')[1], now);
+  }
 
   const [, playId, position, choice] = (ANSWER.exec(command ?? '') ?? []).map(Number);
   if (playId !== undefined && position !== undefined && choice !== undefined) {
@@ -78,6 +95,28 @@ async function playShow(db: Db, player: Player, now: Date): Promise<OutboundMess
   return { text: `এখন কুইজ চলছে না। ${when}`, buttons: MENU_BUTTONS };
 }
 
+/** Offers the themes that have a pack left for this player, or starts the next pack of one. */
+async function practise(
+  db: Db,
+  player: Player,
+  topic: string | undefined,
+  now: Date,
+): Promise<OutboundMessage> {
+  const packs = await findNextPacks(db, player.id, now);
+  const chosen = packs.find((pack) => pack.topic === topic);
+  if (chosen) return showStep(await startPlay(db, chosen.gameId, player.id, now));
+  if (packs.length === 0) {
+    return { text: 'এখন নতুন কোনো অনুশীলন নেই। পরে আবার আসুন।', buttons: MENU_BUTTONS };
+  }
+  return {
+    text: 'কোন বিষয়ে অনুশীলন করবেন?',
+    buttons: packs.map((pack) => ({
+      title: TOPIC_NAMES[pack.topic],
+      payload: `practice:${pack.topic}`,
+    })),
+  };
+}
+
 /** Turns a step of the game into a message, below an optional line such as "right!". */
 function showStep(step: Step, line?: string): OutboundMessage {
   const above = line ? `${line}\n\n` : '';
@@ -98,6 +137,9 @@ function showStep(step: Step, line?: string): OutboundMessage {
       buttons: MENU_BUTTONS,
     };
   }
+  if (step.kind === 'limit') {
+    return { text: 'আজকের সব অনুশীলন খেলে ফেলেছেন। কাল আবার আসুন!', buttons: MENU_BUTTONS };
+  }
   return MENU;
 }
 
@@ -116,10 +158,10 @@ const MENU: OutboundMessage = { text: 'কী করতে চান?', buttons:
 
 const HELP: OutboundMessage = {
   text: [
-    'রোজ রাতে ১০টি প্রশ্নের কুইজ।',
+    'রোজ রাতে ১০টি প্রশ্নের কুইজ। অনুশীলন করতে পারেন যেকোনো সময়, দিনে ৪ বার।',
     'সঠিক উত্তরে ১০ ⭐, আর দ্রুত উত্তর দিলে আরও ৫ ⭐ পর্যন্ত।',
     '',
-    'লিখে পাঠাতে পারেন: খেলব, মেনু, স্টার, সাহায্য।',
+    'লিখে পাঠাতে পারেন: খেলব, অনুশীলন, মেনু, স্টার, সাহায্য।',
   ].join('\n'),
   buttons: MENU_BUTTONS,
 };
