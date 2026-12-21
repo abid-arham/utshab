@@ -4,9 +4,12 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createPool } from '../../db.js';
 import { runMigrations } from '../../migrations.js';
 import { startPostgres, type TestPostgres } from '../../test/containers.js';
+import { questionSets } from '../../schema.js';
+import { scheduleShow } from '../game/schedule.js';
 import { respond } from '../messenger/conversation.js';
 import { getOrCreatePlayer, updatePlayer } from '../players/players.js';
 import { addStars, type StarEntry } from '../stars/stars.js';
+import { channelPost } from './channel-post.js';
 import { getDistrictLeague, getPlayerRank } from './leaderboard.js';
 
 const from = new Date('2027-01-09T00:00:00+06:00');
@@ -48,6 +51,7 @@ describe('leaderboard', () => {
   // These run in order, on the same ledger.
   it('says so when no district has any stars', async () => {
     expect(await getDistrictLeague(db, from, to)).toEqual([]);
+    expect(await channelPost(db, during)).toBeNull();
     await earn('newcomer', 'sylhet', 300, during, 'welcome');
     const { text } = await tap('newcomer');
     expect(text).toContain('এখনো কোনো জেলা ⭐ পায়নি।');
@@ -95,6 +99,28 @@ describe('leaderboard', () => {
     expect(await rankOf('dhaka5')).toEqual({ national: 4, district: 1 }); // level with eleven others
     expect(await rankOf('rajshahi1')).toEqual({ national: 16, district: 1 });
     expect(await rankOf('newcomer')).toBeNull(); // only has the welcome bonus
+  });
+
+  it('writes the morning post, with the winner on Saturday', async () => {
+    const [set] = await db.insert(questionSets).values({ name: 'রাতের কুইজ' }).returning();
+    await scheduleShow(db, { day: '2027-01-17', questionSetId: set?.id ?? 0 });
+
+    expect(await channelPost(db, new Date('2027-01-11T08:00:00+06:00'))).toBe(
+      [
+        '🏆 জেলা লীগ: এই সপ্তাহে এখন পর্যন্ত',
+        '',
+        '🥇 বগুড়া: ১,১০০ ⭐',
+        '🥈 খুলনা: ১,০০০ ⭐',
+        '🥈 ঢাকা: ১,০০০ ⭐',
+        '৪. রাজশাহী: ৩০ ⭐',
+        '',
+        'প্রতি জেলার সেরা ১০ জনের ⭐ যোগ হয়।',
+        'পরের কুইজ: ১৭ জানুয়ারি, রাত ৯:০০। আপনার জেলাকে এগিয়ে নিন!',
+      ].join('\n'),
+    );
+    const saturday = await channelPost(db, new Date('2027-01-16T08:00:00+06:00'));
+    expect(saturday).toContain('🏆 জেলা লীগ: গত সপ্তাহের চূড়ান্ত ফলাফল\n\n🥇 বগুড়া');
+    expect(saturday).toContain('অভিনন্দন বগুড়া! 🎉');
   });
 
   it("shows last week's final league on Saturday, and the new week from Sunday", async () => {

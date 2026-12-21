@@ -1,17 +1,15 @@
 import { asc } from 'drizzle-orm';
+import { bn, showTime } from '../../bangla.js';
 import type { Db } from '../../db.js';
 import { districts } from '../../schema.js';
 import { answerQuestion, resumePlay, startPlay, trialOver, type Step } from '../game/engine.js';
 import { findNextPacks, type Topic } from '../game/practice.js';
-import { dhakaWeekStart, findNextShowTime, findOpenShow } from '../game/schedule.js';
-import { getDistrictLeague, getPlayerRank } from '../leaderboard/leaderboard.js';
+import { findNextShowTime, findOpenShow } from '../game/schedule.js';
+import { boardWeek, getCurrentLeague, getPlayerRank } from '../leaderboard/leaderboard.js';
 import { getOrCreatePlayer, updatePlayer, type Player } from '../players/players.js';
 import { getStarBalance, giveWelcomeBonus, WELCOME_STARS } from '../stars/stars.js';
 import type { OutboundMessage } from './client.js';
 import type { InboundEvent } from './events.js';
-
-/** Bangla digits, e.g. ৩০০. */
-const bn = (n: number) => n.toLocaleString('bn-BD');
 
 /** What a player can type, in Bangla or English, and the button payload it stands for. */
 const KEYWORDS = new Map([
@@ -186,17 +184,6 @@ function showStep(step: Step, line?: string): OutboundMessage {
   return MENU;
 }
 
-/** Such as "৯ ফেব্রুয়ারি, রাত ১০:৩০". Shows are always at night. */
-function showTime(time: Date): string {
-  const format = (options: Intl.DateTimeFormatOptions) =>
-    new Intl.DateTimeFormat('bn-BD', { timeZone: 'Asia/Dhaka', ...options });
-  const clock = format({ hour: 'numeric', minute: '2-digit', hour12: true })
-    .formatToParts(time)
-    .filter((part) => part.type === 'hour' || part.type === 'minute')
-    .map((part) => part.value);
-  return `${format({ day: 'numeric', month: 'long' }).format(time)}, রাত ${clock.join(':')}`;
-}
-
 const MENU: OutboundMessage = { text: 'কী করতে চান?', buttons: MENU_BUTTONS };
 
 /** Meta wants a reply to every message, and ours never mention payment (ADR-002). */
@@ -247,17 +234,6 @@ async function onboard(
   };
 }
 
-/**
- * The week that the league and ranks show. A day's results are final at midnight,
- * so Saturday still shows the week that ended with Friday's show.
- */
-function boardWeek(now: Date) {
-  const day = 24 * 60 * 60 * 1_000;
-  const from = dhakaWeekStart(new Date(now.getTime() - day));
-  const isLastWeek = from < dhakaWeekStart(now);
-  return { from, to: new Date(from.getTime() + 7 * day), isLastWeek };
-}
-
 /** The player's place, on a new line. Hidden while a show is open, and empty if they have none. */
 async function rankLine(db: Db, player: Player, now: Date): Promise<string> {
   if (await findOpenShow(db, now)) return '\nআপনি কত নম্বরে আছেন, দেখা যাবে রাত ১২টার পর।';
@@ -268,12 +244,9 @@ async function rankLine(db: Db, player: Player, now: Date): Promise<string> {
   return isLastWeek ? `\nগত সপ্তাহে আপনি ছিলেন ${places}।` : `\nএই সপ্তাহে আপনি ${places}।`;
 }
 
-/** The week's top districts and the player's own. During a show, it stands as it was before. */
+/** The week's top districts and the player's own. */
 async function league(db: Db, player: Player, now: Date): Promise<OutboundMessage> {
-  const show = await findOpenShow(db, now);
-  const { from, to, isLastWeek } = boardWeek(now);
-  const until = show && show.opensAt < to ? show.opensAt : to;
-  const standings = await getDistrictLeague(db, from, until);
+  const { standings, isLastWeek, showIsOpen } = await getCurrentLeague(db, now);
   const own = standings.find((d) => d.districtId === player.districtId);
   const lines = standings.slice(0, 5).map((d) => `${bn(d.rank)}. ${d.name}: ${bn(d.stars)} ⭐`);
   const text = [
@@ -285,7 +258,7 @@ async function league(db: Db, player: Player, now: Date): Promise<OutboundMessag
       ? `আপনার জেলা ${own.name} আছে ${bn(own.rank)} নম্বরে।`
       : 'আপনার জেলা এখনো তালিকায় নেই। খেলে জেলাকে এগিয়ে নিন!',
     'প্রতি জেলার সেরা ১০ জনের ⭐ যোগ হয়।',
-    ...(show && !isLastWeek ? ['আজকের কুইজের ⭐ রাত ১২টার পর যোগ হবে।'] : []),
+    ...(showIsOpen && !isLastWeek ? ['আজকের কুইজের ⭐ রাত ১২টার পর যোগ হবে।'] : []),
   ];
   return { text: text.join('\n'), buttons: MENU_BUTTONS };
 }

@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm';
 import type { Db } from '../../db.js';
 import { districts, players, starLedger } from '../../schema.js';
+import { dhakaWeekStart, findOpenShow } from '../game/schedule.js';
 
 /** Only a district's best players count, so that large districts don't win on size alone. */
 const TOP_PLAYERS = 10;
@@ -72,4 +73,23 @@ export async function getPlayerRank(
     where player_id = ${playerId}
   `);
   return rows[0] ?? null;
+}
+
+/**
+ * The week that the league and ranks show. A day's results are final at midnight,
+ * so Saturday still shows the week that ended with Friday's show.
+ */
+export function boardWeek(now: Date) {
+  const day = 24 * 60 * 60 * 1_000;
+  const from = dhakaWeekStart(new Date(now.getTime() - day));
+  const isLastWeek = from < dhakaWeekStart(now);
+  return { from, to: new Date(from.getTime() + 7 * day), isLastWeek };
+}
+
+/** The league to show now. While a show is open, it stands as it was before the show. */
+export async function getCurrentLeague(db: Db, now: Date) {
+  const { from, to, isLastWeek } = boardWeek(now);
+  const show = await findOpenShow(db, now);
+  const until = show && show.opensAt < to ? show.opensAt : to;
+  return { standings: await getDistrictLeague(db, from, until), isLastWeek, showIsOpen: !!show };
 }
