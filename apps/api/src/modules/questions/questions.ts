@@ -9,6 +9,7 @@ export async function createQuestionSet(
   db: Db,
   name: string,
   questionIds: readonly number[],
+  topic: Question['topic'] | null = null,
 ): Promise<number> {
   return db.transaction(async (tx) => {
     const reviewed = await tx
@@ -19,7 +20,7 @@ export async function createQuestionSet(
     const refused = questionIds.filter((id) => !usable.has(id));
     if (refused.length > 0) throw new Error(`Not reviewed or not found: ${refused.join(', ')}`);
 
-    const [set] = await tx.insert(questionSets).values({ name }).returning();
+    const [set] = await tx.insert(questionSets).values({ name, topic }).returning();
     if (!set) throw new Error('Postgres returned no question set');
     await tx
       .insert(questionSetItems)

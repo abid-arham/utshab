@@ -1,4 +1,4 @@
-import { and, eq, gt, lte } from 'drizzle-orm';
+import { and, asc, eq, gt, lte } from 'drizzle-orm';
 import type { Db } from '../../db.js';
 import { games } from '../../schema.js';
 
@@ -35,6 +35,17 @@ export async function scheduleShow(
     .returning();
   if (!game) throw new Error('Postgres returned no game');
   return game.id;
+}
+
+/** When the next show opens, if one is scheduled. */
+export async function findNextShowTime(db: Db, now = new Date()): Promise<Date | null> {
+  const [game] = await db
+    .select({ opensAt: games.opensAt })
+    .from(games)
+    .where(and(eq(games.kind, 'show'), gt(games.opensAt, now)))
+    .orderBy(asc(games.opensAt))
+    .limit(1);
+  return game?.opensAt ?? null;
 }
 
 /** The show that is open now, if there is one. */
