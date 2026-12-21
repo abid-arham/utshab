@@ -1,0 +1,144 @@
+import { createHmac } from 'node:crypto';
+import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
+import type { Pool } from 'pg';
+import request from 'supertest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { createPool } from '../../db.js';
+import { createApp } from '../../http/app.js';
+import { createLogger } from '../../logger.js';
+import { runMigrations } from '../../migrations.js';
+import {
+  startPostgres,
+  startRedis,
+  type TestPostgres,
+  type TestRedis,
+} from '../../test/containers.js';
+import { startFakeMeta, type FakeMeta } from '../../test/fake-meta.js';
+import { getOrCreatePlayer } from '../players/players.js';
+import { getStarBalance } from '../stars/stars.js';
+import { createMessengerClient } from './client.js';
+import { respond } from './conversation.js';
+import { createInboundQueue, startInboundWorker } from './inbound-queue.js';
+import { registerMessengerWebhook } from './webhook.js';
+
+const logger = createLogger({ logLevel: 'fatal', nodeEnv: 'test' });
+
+describe('conversation', () => {
+  let postgres: TestPostgres;
+  let redis: TestRedis;
+  let meta: FakeMeta;
+  let pool: Pool;
+  let db: NodePgDatabase;
+  let events = 0;
+
+  beforeAll(async () => {
+    [postgres, redis, meta] = await Promise.all([startPostgres(), startRedis(), startFakeMeta()]);
+    pool = createPool(postgres.url);
+    db = drizzle(pool);
+    await runMigrations(pool);
+  });
+
+  afterAll(async () => {
+    await pool.end();
+    await Promise.all([postgres.stop(), redis.stop(), meta.stop()]);
+  });
+
+  /** What the bot replies when this person taps a button, or types when there is no payload. */
+  const reply = (senderId: string, payload?: string) =>
+    respond(db, {
+      id: String(events++),
+      senderId,
+      sentAt: 0,
+      ...(payload === undefined ? { text: 'হ্যালো' } : { payload }),
+    });
+
+  it('welcomes a new player through the webhook, the queue and the Send API', async () => {
+    const queue = createInboundQueue(redis.url, logger);
+    const send = createMessengerClient({ pageToken: 'token', graphUrl: meta.url });
+    const worker = startInboundWorker(redis.url, logger, async (event) => {
+      await send(event.senderId, await respond(db, event));
+    });
+    const app = createApp({
+      logger,
+      version: 'test',
+      readinessChecks: {},
+      registerRoutes: (a) => {
+        registerMessengerWebhook(a, { verifyToken: 't', appSecret: 's', onEvents: queue.add });
+      },
+    });
+    /** Sends one signed event, and returns the buttons on the reply. */
+    async function tap(message: object) {
+      const body = JSON.stringify({
+        object: 'page',
+        entry: [
+          {
+            messaging: [
+              {
+                sender: { id: '42' },
+                timestamp: 1,
+                message: { mid: `e${String(events++)}`, ...message },
+              },
+            ],
+          },
+        ],
+      });
+      const before = meta.sent.length;
+      await request(app)
+        .post('/webhooks/messenger')
+        .set('Content-Type', 'application/json')
+        .set(
+          'X-Hub-Signature-256',
+          `sha256=${createHmac('sha256', 's').update(body).digest('hex')}`,
+        )
+        .send(body)
+        .expect(200);
+      await vi.waitFor(() => {
+        expect(meta.sent).toHaveLength(before + 1);
+      }, 5_000);
+      const last = meta.sent.at(-1);
+      expect(last?.recipient.id).toBe('42');
+      return { text: last?.message.text ?? '', buttons: last?.message.quick_replies ?? [] };
+    }
+    const press = (from: { buttons: { title: string; payload: string }[] }, title: string) => {
+      const button = from.buttons.find((b) => b.title === title);
+      if (!button) throw new Error(`no button ${title}`);
+      return tap({ text: title, quick_reply: { payload: button.payload } });
+    };
+
+    const welcome = await tap({ text: 'খেলব' });
+    expect(welcome.text).toContain('স্বাগতম');
+    expect(welcome.buttons).toHaveLength(8);
+    const division = await press(welcome, 'ঢাকা');
+    expect(division.buttons).toHaveLength(13);
+    const joined = await press(division, 'গাজীপুর');
+    expect(joined.text).toContain('আপনার জেলা গাজীপুর। উপহার হিসেবে ৩০০ ⭐ পেলেন!');
+    expect(joined.text).toContain('আপনার মোট ⭐: ৩০০');
+
+    const player = await getOrCreatePlayer(db, '42');
+    expect(player.districtId).toBe('gazipur');
+    expect(await getStarBalance(db, player.id)).toBe(300);
+    await Promise.all([worker.close(), queue.close()]);
+  });
+
+  it('starts again from the divisions when the player types, or taps something unknown', async () => {
+    const welcome = await reply('lost');
+    await reply('lost', 'division:খুলনা');
+    expect(await reply('lost')).toEqual(welcome);
+    expect(await reply('lost', 'division:nowhere')).toEqual(welcome);
+    expect(await reply('lost', 'district:nowhere')).toEqual(welcome);
+    expect(await reply('lost', '')).toEqual(welcome);
+  });
+
+  it('keeps the first district and gives one bonus, even for simultaneous or later taps', async () => {
+    await Promise.all([reply('eager', 'district:bogura'), reply('eager', 'district:bogura')]);
+    await reply('eager', 'district:dhaka');
+    const player = await getOrCreatePlayer(db, 'eager');
+    expect(player.districtId).toBe('bogura');
+    expect(await getStarBalance(db, player.id)).toBe(300);
+  });
+
+  it('greets a player who has joined with the menu', async () => {
+    await reply('back', 'district:sylhet');
+    expect((await reply('back')).text).toBe('আপনার মোট ⭐: ৩০০');
+  });
+});

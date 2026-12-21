@@ -1,7 +1,10 @@
 import { createServer } from 'node:http';
+import { drizzle } from 'drizzle-orm/node-postgres';
 import { ConfigError, loadConfig, type Config } from './config.js';
 import { createPool, pingPostgres } from './db.js';
 import { createApp } from './http/app.js';
+import { createMessengerClient } from './modules/messenger/client.js';
+import { respond } from './modules/messenger/conversation.js';
 import { createInboundQueue, startInboundWorker } from './modules/messenger/inbound-queue.js';
 import { registerMessengerWebhook } from './modules/messenger/webhook.js';
 import { createLogger } from './logger.js';
@@ -34,11 +37,11 @@ redis.on('error', (err) => {
   logger.warn({ err }, 'redis connection error');
 });
 
+const db = drizzle(pool);
+const sendMessage = createMessengerClient({ pageToken: config.messengerPageToken });
 const inbound = createInboundQueue(config.redisUrl, logger);
-const worker = startInboundWorker(config.redisUrl, logger, (event) => {
-  // P3.6 replies to the player here.
-  logger.info({ eventId: event.id }, 'messenger event');
-  return Promise.resolve();
+const worker = startInboundWorker(config.redisUrl, logger, async (event) => {
+  await sendMessage(event.senderId, await respond(db, event));
 });
 
 const app = createApp({
