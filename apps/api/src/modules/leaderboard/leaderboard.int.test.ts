@@ -7,13 +7,13 @@ import { startPostgres, type TestPostgres } from '../../test/containers.js';
 import { respond } from '../messenger/conversation.js';
 import { getOrCreatePlayer, updatePlayer } from '../players/players.js';
 import { addStars, type StarEntry } from '../stars/stars.js';
-import { getDistrictLeague } from './district-league.js';
+import { getDistrictLeague, getPlayerRank } from './leaderboard.js';
 
 const from = new Date('2027-01-09T00:00:00+06:00');
 const to = new Date('2027-01-16T00:00:00+06:00');
 const during = new Date('2027-01-10T12:00:00+06:00');
 
-describe('district league', () => {
+describe('leaderboard', () => {
   let postgres: TestPostgres;
   let pool: Pool;
   let db: NodePgDatabase;
@@ -84,5 +84,26 @@ describe('district league', () => {
     expect(text).toContain('১. বগুড়া: ১,১০০ ⭐\n২. খুলনা: ১,০০০ ⭐\n২. ঢাকা: ১,০০০ ⭐');
     expect(text).toContain('আপনার জেলা ঢাকা আছে ২ নম্বরে।');
     expect(text).not.toContain('রাত ১২টার পর');
+  });
+
+  it("finds a player's place in the country and in their district", async () => {
+    const rankOf = async (who: string) =>
+      getPlayerRank(db, (await getOrCreatePlayer(db, who)).id, from, to);
+    // First in the country is 'nowhere', who has 9,999 stars and no district.
+    expect(await rankOf('bogura1')).toEqual({ national: 2, district: 1 });
+    expect(await rankOf('khulna1')).toEqual({ national: 3, district: 1 });
+    expect(await rankOf('dhaka5')).toEqual({ national: 4, district: 1 }); // level with eleven others
+    expect(await rankOf('rajshahi1')).toEqual({ national: 16, district: 1 });
+    expect(await rankOf('newcomer')).toBeNull(); // only has the welcome bonus
+  });
+
+  it("shows last week's final league on Saturday, and the new week from Sunday", async () => {
+    await earn('sylhet1', 'sylhet', 60, new Date('2027-01-16T10:00:00+06:00'));
+    const saturday = await tap('dhaka0', new Date('2027-01-16T23:59:59+06:00'));
+    expect(saturday.text).toContain('গত সপ্তাহ');
+    expect(saturday.text).toContain('১. বগুড়া: ১,১০০ ⭐');
+    const sunday = await tap('dhaka0', new Date('2027-01-17T00:00:00+06:00'));
+    expect(sunday.text).toContain('এই সপ্তাহ');
+    expect(sunday.text).not.toContain('ঢাকা:');
   });
 });
