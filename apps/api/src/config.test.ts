@@ -4,7 +4,9 @@ import { ConfigError, loadConfig } from './config.js';
 const valid = {
   DATABASE_URL: 'postgres://u:secret-db-pass@127.0.0.1:5433/utshab',
   REDIS_URL: 'redis://127.0.0.1:6380',
-  WHATSAPP_VERIFY_TOKEN: 'test-verify-token',
+  MESSENGER_VERIFY_TOKEN: 'test-verify-token',
+  META_APP_SECRET: 'test-app-secret',
+  MESSENGER_PAGE_TOKEN: 'test-page-token',
 };
 
 function problemsFor(env: NodeJS.ProcessEnv): readonly string[] {
@@ -25,7 +27,9 @@ describe('loadConfig', () => {
       logLevel: 'info',
       databaseUrl: valid.DATABASE_URL,
       redisUrl: valid.REDIS_URL,
-      whatsappVerifyToken: valid.WHATSAPP_VERIFY_TOKEN,
+      messengerVerifyToken: valid.MESSENGER_VERIFY_TOKEN,
+      metaAppSecret: valid.META_APP_SECRET,
+      messengerPageToken: valid.MESSENGER_PAGE_TOKEN,
     });
   });
 
@@ -59,7 +63,9 @@ describe('loadConfig', () => {
     expect(problemsFor({})).toEqual([
       'DATABASE_URL is required',
       'REDIS_URL is required',
-      'WHATSAPP_VERIFY_TOKEN is required',
+      'MESSENGER_VERIFY_TOKEN is required',
+      'META_APP_SECRET is required',
+      'MESSENGER_PAGE_TOKEN is required',
     ]);
   });
 

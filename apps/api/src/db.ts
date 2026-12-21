@@ -1,4 +1,9 @@
+import type { NodePgQueryResultHKT } from 'drizzle-orm/node-postgres';
+import type { PgDatabase } from 'drizzle-orm/pg-core';
 import { Pool } from 'pg';
+
+/** The database, or a transaction on it, so a function can run on its own or as part of a larger one. */
+export type Db = PgDatabase<NodePgQueryResultHKT>;
 
 /** Creates a Postgres connection pool. Pooled clients are reused across queries. */
 export function createPool(connectionString: string): Pool {

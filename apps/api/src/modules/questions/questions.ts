@@ -1,14 +1,15 @@
 import { and, asc, eq, getTableColumns, inArray } from 'drizzle-orm';
-import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
+import type { Db } from '../../db.js';
 import { questions, questionSetItems, questionSets } from '../../schema.js';
 
 export type Question = typeof questions.$inferSelect;
 
 /** Saves an ordered set of questions and returns its ID. Players see only reviewed questions. */
 export async function createQuestionSet(
-  db: NodePgDatabase,
+  db: Db,
   name: string,
   questionIds: readonly number[],
+  topic: Question['topic'] | null = null,
 ): Promise<number> {
   return db.transaction(async (tx) => {
     const reviewed = await tx
@@ -19,7 +20,7 @@ export async function createQuestionSet(
     const refused = questionIds.filter((id) => !usable.has(id));
     if (refused.length > 0) throw new Error(`Not reviewed or not found: ${refused.join(', ')}`);
 
-    const [set] = await tx.insert(questionSets).values({ name }).returning();
+    const [set] = await tx.insert(questionSets).values({ name, topic }).returning();
     if (!set) throw new Error('Postgres returned no question set');
     await tx
       .insert(questionSetItems)
@@ -29,7 +30,7 @@ export async function createQuestionSet(
 }
 
 /** The set's questions, in the order they are asked. */
-export async function getSetQuestions(db: NodePgDatabase, setId: number): Promise<Question[]> {
+export async function getSetQuestions(db: Db, setId: number): Promise<Question[]> {
   return db
     .select(getTableColumns(questions))
     .from(questionSetItems)
