@@ -17,6 +17,13 @@ export async function addStars(db: Db, entry: StarEntry): Promise<boolean> {
   return added.length > 0;
 }
 
+export const WELCOME_STARS = 300;
+
+/** Gives the joining bonus. Returns false when the player already had it. */
+export async function giveWelcomeBonus(db: Db, playerId: number): Promise<boolean> {
+  return addStars(db, { playerId, amount: WELCOME_STARS, reason: 'welcome', ref: 'join' });
+}
+
 export async function getStarBalance(db: Db, playerId: number): Promise<number> {
   const [row] = await db
     .select({ balance: sum(starLedger.amount).mapWith(Number) })
