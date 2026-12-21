@@ -105,6 +105,8 @@ export const questions = pgTable(
 export const questionSets = pgTable('question_sets', {
   id: integer().primaryKey().generatedAlwaysAsIdentity(),
   name: text().notNull(),
+  /** The theme of a practice pack. Shows mix topics, so they have none. */
+  topic: questionTopic(),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
