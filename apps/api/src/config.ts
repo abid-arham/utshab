@@ -39,7 +39,8 @@ const schema = z.object({
     optional,
     z.url({ protocol: /^rediss?$/, error: 'must be a redis:// or rediss:// URL' }),
   ),
-  WHATSAPP_VERIFY_TOKEN: z.preprocess(optional, z.string()),
+  MESSENGER_VERIFY_TOKEN: z.preprocess(optional, z.string()),
+  META_APP_SECRET: z.preprocess(optional, z.string()),
 });
 
 export type Config = Readonly<{
@@ -48,7 +49,8 @@ export type Config = Readonly<{
   logLevel: 'fatal' | 'error' | 'warn' | 'info' | 'debug' | 'trace';
   databaseUrl: string;
   redisUrl: string;
-  whatsappVerifyToken: string;
+  messengerVerifyToken: string;
+  metaAppSecret: string;
 }>;
 
 /** Thrown when the environment is invalid. Lists variable names, never their values. */
@@ -81,6 +83,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     logLevel: c.LOG_LEVEL,
     databaseUrl: c.DATABASE_URL,
     redisUrl: c.REDIS_URL,
-    whatsappVerifyToken: c.WHATSAPP_VERIFY_TOKEN,
+    messengerVerifyToken: c.MESSENGER_VERIFY_TOKEN,
+    metaAppSecret: c.META_APP_SECRET,
   });
 }
